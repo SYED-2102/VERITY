@@ -1,3 +1,4 @@
+import gc
 import os
 from dotenv import load_dotenv
 from fastapi import FastAPI
@@ -16,11 +17,12 @@ load_dotenv()
 app = FastAPI(
     title="Verity NLP & Statistical Evaluation Microservice",
     version="1.0.0",
-    description="Stateless rubric grading, dense semantic similarity, and Elo difficulty calibration",
+    description="Stateless rubric grading, semantic similarity, and Elo difficulty calibration",
 )
 
 embedder = LazyEmbedder(os.getenv("EMBEDDING_MODEL", "all-MiniLM-L6-v2"))
 llm_client = HybridLLMClient()
+gc.collect()
 
 
 @app.get("/health")

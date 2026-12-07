@@ -1,21 +1,35 @@
+import gc
 import json
 import math
 import os
 import re
+from collections import Counter
 from typing import Any, Dict, Optional
 
 import httpx
+import numpy as np
 
 
 class LazyEmbedder:
-    """Loads sentence-transformers all-MiniLM-L6-v2 lazily with deterministic lexical fallback."""
+    """
+    Computes semantic similarity using lightweight NumPy TF-IDF cosine similarity by default
+    (safe for Render's 512 MB RAM tier), and lazily loads sentence-transformers all-MiniLM-L6-v2
+    only when USE_LOCAL_EMBEDDINGS=true.
+    """
 
     def __init__(self, model_name: str = "all-MiniLM-L6-v2") -> None:
         self.model_name = model_name
         self._model = None
         self._load_failed = False
+        gc.collect()
+
+    @staticmethod
+    def _local_embeddings_enabled() -> bool:
+        return os.getenv("USE_LOCAL_EMBEDDINGS", "false").lower() == "true"
 
     def _ensure_loaded(self) -> Optional[Any]:
+        if not self._local_embeddings_enabled():
+            return None
         if self._model is not None:
             return self._model
         if self._load_failed:
@@ -24,6 +38,7 @@ class LazyEmbedder:
             from sentence_transformers import SentenceTransformer
 
             self._model = SentenceTransformer(self.model_name)
+            gc.collect()
             return self._model
         except Exception:
             self._load_failed = True
@@ -42,20 +57,34 @@ class LazyEmbedder:
             except Exception:
                 pass
 
-        # Fallback: normalized token cosine similarity
+        # Lightweight pure-Python / NumPy TF-IDF token cosine similarity (no torch/transformers)
         tokens_a = re.findall(r"[a-z0-9]+", text_a.lower())
         tokens_b = re.findall(r"[a-z0-9]+", text_b.lower())
         if not tokens_a or not tokens_b:
             return 0.0
-        vocab = set(tokens_a) | set(tokens_b)
-        vec_a = [tokens_a.count(w) for w in vocab]
-        vec_b = [tokens_b.count(w) for w in vocab]
-        dot = sum(a * b for a, b in zip(vec_a, vec_b))
-        norm_a = math.sqrt(sum(a * a for a in vec_a))
-        norm_b = math.sqrt(sum(b * b for b in vec_b))
-        if norm_a == 0 or norm_b == 0:
+
+        counts_a = Counter(tokens_a)
+        counts_b = Counter(tokens_b)
+        vocab = list(counts_a.keys() | counts_b.keys())
+
+        len_a = float(len(tokens_a))
+        len_b = float(len(tokens_b))
+        tf_a = np.array([counts_a[w] / len_a for w in vocab], dtype=np.float64)
+        tf_b = np.array([counts_b[w] / len_b for w in vocab], dtype=np.float64)
+        df = np.array(
+            [(1 if w in counts_a else 0) + (1 if w in counts_b else 0) for w in vocab],
+            dtype=np.float64,
+        )
+        idf = np.log((2.0 + 1.0) / (df + 1.0)) + 1.0
+
+        vec_a = tf_a * idf
+        vec_b = tf_b * idf
+        norm_a = float(np.linalg.norm(vec_a))
+        norm_b = float(np.linalg.norm(vec_b))
+        if norm_a == 0.0 or norm_b == 0.0:
             return 0.0
-        return max(0.0, min(1.0, dot / (norm_a * norm_b)))
+        sim = float(np.dot(vec_a, vec_b) / (norm_a * norm_b))
+        return max(0.0, min(1.0, sim))
 
 
 class HybridLLMClient:

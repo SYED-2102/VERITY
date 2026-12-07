@@ -63,6 +63,7 @@ SYNTHETIC_BENCHMARK = [
 
 
 def run_benchmark(runs: int = 3) -> None:
+    os.environ.setdefault("USE_LOCAL_EMBEDDINGS", "true")
     embedder = LazyEmbedder()
     llm_client = HybridLLMClient()
 

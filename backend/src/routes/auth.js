@@ -1,0 +1,178 @@
+import express from "express";
+import bcrypt from "bcryptjs";
+import { OAuth2Client } from "google-auth-library";
+import { User } from "../models/User.js";
+import { Job } from "../models/Job.js";
+import { Application } from "../models/Application.js";
+import { Interview } from "../models/Interview.js";
+import { requireAuth, signToken } from "../middleware/auth.js";
+
+const router = express.Router();
+
+function sanitizeUser(user) {
+  return {
+    id: user._id.toString(),
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    skillsProfile: user.skillsProfile || { skills: [], cgpa: null, experienceYears: 0, bio: "" },
+    createdAt: user.createdAt
+  };
+}
+
+// POST /api/auth/register
+router.post("/register", async (req, res, next) => {
+  try {
+    const { name, email, password, role } = req.body || {};
+
+    if (!name || !email || !password) {
+      return res.status(400).json({ error: "Name, email, and password are required." });
+    }
+    if (String(password).length < 6) {
+      return res.status(400).json({ error: "Password must be at least 6 characters." });
+    }
+    const normalizedRole = role === "recruiter" ? "recruiter" : "candidate";
+    const normalizedEmail = String(email).toLowerCase().trim();
+
+    const existing = await User.findOne({ email: normalizedEmail });
+    if (existing) {
+      return res.status(409).json({ error: "An account with this email already exists." });
+    }
+
+    const hashedPassword = await bcrypt.hash(String(password), 10);
+    const user = await User.create({
+      name: String(name).trim(),
+      email: normalizedEmail,
+      password: hashedPassword,
+      role: normalizedRole
+    });
+
+    const token = signToken(user);
+    return res.status(201).json({ token, user: sanitizeUser(user) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/auth/login
+router.post("/login", async (req, res, next) => {
+  try {
+    const { email, password } = req.body || {};
+    if (!email || !password) {
+      return res.status(400).json({ error: "Email and password are required." });
+    }
+
+    const user = await User.findOne({ email: String(email).toLowerCase().trim() });
+    if (!user || !user.password) {
+      return res.status(401).json({ error: "Invalid email or password." });
+    }
+
+    const isMatch = await bcrypt.compare(String(password), user.password);
+    if (!isMatch) {
+      return res.status(401).json({ error: "Invalid email or password." });
+    }
+
+    const token = signToken(user);
+    return res.json({ token, user: sanitizeUser(user) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/auth/google (Phase-II OAuth 2.0)
+router.post("/google", async (req, res, next) => {
+  try {
+    const { credential, role } = req.body || {};
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+
+    if (!clientId) {
+      return res.status(501).json({ error: "Google OAuth is not configured on this server." });
+    }
+    if (!credential) {
+      return res.status(400).json({ error: "Missing Google ID token credential." });
+    }
+
+    const oauthClient = new OAuth2Client(clientId);
+    const ticket = await oauthClient.verifyIdToken({
+      idToken: credential,
+      audience: clientId
+    });
+    const payload = ticket.getPayload();
+    if (!payload?.email) {
+      return res.status(401).json({ error: "Unable to verify Google account email." });
+    }
+
+    const normalizedEmail = payload.email.toLowerCase().trim();
+    let user = await User.findOne({ email: normalizedEmail });
+
+    if (!user) {
+      user = await User.create({
+        name: payload.name || normalizedEmail.split("@")[0],
+        email: normalizedEmail,
+        googleId: payload.sub,
+        role: role === "recruiter" ? "recruiter" : "candidate"
+      });
+    } else if (!user.googleId) {
+      user.googleId = payload.sub;
+      await user.save();
+    }
+
+    const token = signToken(user);
+    return res.json({ token, user: sanitizeUser(user) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/auth/me
+router.get("/me", requireAuth, async (req, res) => {
+  return res.json({ user: sanitizeUser(req.user) });
+});
+
+// PUT /api/auth/me/profile (Phase-II Candidate Skill Profile)
+router.put("/me/profile", requireAuth, async (req, res, next) => {
+  try {
+    const { skills, cgpa, experienceYears, bio } = req.body || {};
+    req.user.skillsProfile = {
+      skills: Array.isArray(skills) ? skills.map((s) => String(s).trim()).filter(Boolean) : [],
+      cgpa:
+        cgpa !== null && cgpa !== undefined && cgpa !== "" && !Number.isNaN(Number(cgpa))
+          ? Math.min(10, Math.max(0, Number(cgpa)))
+          : null,
+      experienceYears: Number.isFinite(Number(experienceYears))
+        ? Math.max(0, Number(experienceYears))
+        : 0,
+      bio: String(bio || "").slice(0, 1000)
+    };
+    await req.user.save();
+    return res.json({ user: sanitizeUser(req.user) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// DELETE /api/auth/me (Cascading Account Deletion)
+router.delete("/me", requireAuth, async (req, res, next) => {
+  try {
+    const userId = req.user._id;
+
+    if (req.user.role === "recruiter") {
+      const jobs = await Job.find({ recruiter: userId }).select("_id");
+      const jobIds = jobs.map((j) => j._id);
+      if (jobIds.length > 0) {
+        await Application.deleteMany({ job: { $in: jobIds } });
+        await Job.deleteMany({ _id: { $in: jobIds } });
+      }
+    } else {
+      await Application.deleteMany({ candidate: userId });
+      await Interview.deleteMany({ candidate: userId });
+    }
+
+    await User.deleteOne({ _id: userId });
+    return res.json({ message: "Account and all associated records permanently deleted." });
+  } catch (err) {
+    next(err);
+  }
+});
+
+export default router;

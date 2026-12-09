@@ -35,6 +35,10 @@ export default function AuthPage() {
   const [googleEmail, setGoogleEmail] = useState("");
   const [showResetPassword, setShowResetPassword] = useState(false);
 
+  const googleClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID || "").trim();
+  const hasGoogleAuth = googleClientId.length > 0;
+  const googleBtnRef = useRef(null);
+
   const handleGoogleSuccess = (response) => {
     if (response.credential) {
       setGoogleCredential(response.credential);
@@ -48,6 +52,15 @@ export default function AuthPage() {
   const handleGoogleFailure = () => {
     setError("Google sign-in failed. Please try again.");
   };
+
+  useEffect(() => {
+    if (hasGoogleAuth && googleBtnRef.current) {
+      GoogleLogin.renderButton(googleBtnRef.current, {
+        onSuccess: handleGoogleSuccess,
+        onError: handleGoogleFailure,
+      });
+    }
+  }, [hasGoogleAuth]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -186,12 +199,18 @@ export default function AuthPage() {
           </button>
         </form>
 
-        {googleClientId && (
+        {hasGoogleAuth ? (
           <div style={{ marginTop: "16px", paddingTop: "16px", borderTop: "1px solid var(--border)" }}>
             <div style={{ fontSize: "12px", color: "var(--text-secondary)", textAlign: "center", marginBottom: "10px" }}>
               Or continue with Google OAuth 2.0
             </div>
             <div ref={googleBtnRef} style={{ display: "flex", justifyContent: "center" }} />
+          </div>
+        ) : (
+          <div style={{ marginTop: "16px", paddingTop: "16px", borderTop: "1px solid var(--border)" }}>
+            <div style={{ fontSize: "12px", color: "var(--text-secondary)", textAlign: "center" }}>
+              Google Sign-In is disabled: VITE_GOOGLE_CLIENT_ID is not configured
+            </div>
           </div>
         )}
       </div>

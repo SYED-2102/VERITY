@@ -49,6 +49,10 @@ export const api = {
     request("/api/auth/login", { method: "POST", body: JSON.stringify(payload) }),
   googleLogin: (payload) =>
     request("/api/auth/google", { method: "POST", body: JSON.stringify(payload) }),
+  googleRegister: (payload) =>
+    request("/api/auth/google/register", { method: "POST", body: JSON.stringify(payload) }),
+  googleResetPassword: (payload) =>
+    request("/api/auth/google/reset-password", { method: "POST", body: JSON.stringify(payload) }),
   me: () => request("/api/auth/me"),
   updateProfile: (payload) =>
     request("/api/auth/me/profile", { method: "PUT", body: JSON.stringify(payload) }),

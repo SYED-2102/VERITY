@@ -23,6 +23,39 @@ const questionSchema = new mongoose.Schema(
       type: Boolean,
       default: false
     },
+    isCoding: {
+      type: Boolean,
+      default: false
+    },
+    starterCode: {
+      type: String,
+      default: ""
+    },
+    functionName: {
+      type: String,
+      default: ""
+    },
+    testCases: {
+      type: [
+        new mongoose.Schema(
+          {
+            args: { type: [mongoose.Schema.Types.Mixed], default: [] },
+            expected: { type: mongoose.Schema.Types.Mixed, default: null },
+            description: { type: String, default: "" }
+          },
+          { _id: false }
+        )
+      ],
+      default: []
+    },
+    codeSubmission: {
+      type: String,
+      default: ""
+    },
+    testPassSummary: {
+      type: String,
+      default: ""
+    },
     transcript: {
       type: String,
       default: ""

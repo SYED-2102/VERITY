@@ -104,7 +104,27 @@ Verity is a decoupled, full-stack technical hiring and adaptive AI interviewing 
 ### Evidence Scorecard & Telemetry Audit
 - Displays overall score, weak/unsure topic badges, per-question rubric scores (`correctness`, `clarity`, `depth`, `confidence`, `confusion`), word/filler counts, quoted `evidenceNote`, `evaluatorFeedback`, `semanticSimilarity`, updated `topicElo`, termination reason banner, and chronological violation log.
 
----
+### Phase-II Upgrades (Google-Verified Auth, Multi-Turn Context, Coding Challenges, Multi-Domain Benchmarks)
+
+#### Google-Verified Account Creation & Password Reset
+- **`POST /api/auth/google/register`**: Google ID-token verified registration. Requires `{ credential, password, role }`. Verifies `email_verified: true`, validates password (min 6 chars), hashes with `bcryptjs`, creates `User` with `googleId`. Returns `{ token, user }`. Disables unverified email/password registration (`POST /api/auth/register` returns HTTP 403).
+- **`POST /api/auth/google/reset-password`**: Google ID-token verified password reset. Requires `{ credential, newPassword }`. Verifies `email_verified: true`, locates existing user by email (HTTP 404 if not found), validates new password (min 6 chars), hashes and updates. Returns `{ message: "Password reset successful" }`.
+- **Frontend (`@react-oauth/google`)**: AuthPage now has three tabs (Sign In, Create Account, Reset Password). Register/Reset tabs use `<GoogleLogin>` button for verification, show decoded email badge, then prompt for password/confirm. Sign In tab keeps email/password form and adds "Forgot / Reset Password via Google" link.
+
+#### Multi-Turn Conversational Context in Dynamic Probes
+- **Dynamic Follow-Up Generator** (`generateAdaptiveFollowupQuestion`): Now receives `roundHistory` (last 5 answered questions in the current round with question text, candidate transcript, scores, confusion). System prompt mandates that follow-ups **explicitly reference or challenge concrete claims** from prior answers (no generic probes).
+- **Expansion Trigger** (`interviews.js`): On round completion, passes `roundHistory` to the probe generator for both `remedial_probe` and `difficulty_step` modes.
+
+#### Client-Side Sandboxed JavaScript Coding Challenge
+- **Technical Round Generation** (`requestRoundQuestionsFromLLM`): When generating Technical questions (`count >= 2`), LLM is instructed to include **exactly 1 coding question** with: `isCoding: true`, `starterCode` (pure JS function skeleton), `functionName`, and exactly 3 deterministic `testCases` (`args`, `expected`, `description`).
+- **Frontend (`InterviewRoom.jsx`)**: Detects `isCoding` questions, renders Monaco-style code editor panel. On submit, executes candidate's function against test cases inside a **dedicated Web Worker** with a hard **3-second timeout** (terminates infinite loops safely on client). Submits `codeSubmission` + `testPassSummary` (e.g., "2/3 tests passed") to grading payload.
+- **Backend**: Accepts `codeSubmission` and `testPassSummary` in `/answer`, composes grading text including code + test results, stores both in question document.
+
+#### Multi-Domain Judge Benchmark Expansion
+- **Domains**: Operating Systems, DBMS, Computer Networks, System Design.
+- **Tiers per Domain**: Weak (~1.3), Average (~3.0), Expert (~4.8) — 2 items per tier = 24 total items.
+- **Per-Domain & Overall Metrics**: Reports Spearman rho, MAE, and run-to-run std dev for each domain and overall.
+- **Run**: `cd nlp-evaluation-service && .\.venv\Scripts\python.exe evaluation/evaluate_judge.py`
 
 ## 4. REST API Endpoints
 
@@ -112,9 +132,11 @@ Verity is a decoupled, full-stack technical hiring and adaptive AI interviewing 
 | Method | Endpoint | Auth / Role | Description |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/health` | Public | Gateway & MongoDB health check (used by `SplashScreen`) |
-| `POST` | `/api/auth/register` | Public | Register `candidate` or `recruiter` account |
+| `POST` | `/api/auth/register` | Public | **Disabled** — returns HTTP 403 (requires Google verification) |
 | `POST` | `/api/auth/login` | Public | Email/password login returning 7-day JWT |
-| `POST` | `/api/auth/google` | Public | Google OAuth 2.0 ID-token verification |
+| `POST` | `/api/auth/google` | Public | Google OAuth 2.0 ID-token verification (login for existing users) |
+| `POST` | `/api/auth/google/register` | Public | Google-verified account creation with password (`credential`, `password`, `role`) |
+| `POST` | `/api/auth/google/reset-password` | Public | Google-verified password reset (`credential`, `newPassword`) |
 | `GET` | `/api/auth/me` | Authenticated | Fetch sanitized current user profile |
 | `PUT` | `/api/auth/me/profile` | Authenticated | Update candidate `skillsProfile` (`skills`, `cgpa`, `experienceYears`, `bio`) |
 | `DELETE` | `/api/auth/me` | Authenticated | Cascading account and associated record deletion |

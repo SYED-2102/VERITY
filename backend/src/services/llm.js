@@ -223,11 +223,21 @@ async function requestRoundQuestionsFromLLM(roundName, config, count, pastQuesti
       ? BEHAVIORAL_SEEDS[Math.floor(Math.random() * BEHAVIORAL_SEEDS.length)]
       : "core concepts, system design, debugging, and practical trade-offs";
 
+  const includeCoding = roundName === "technical" && count >= 2;
+  const codingInstruction = includeCoding
+    ? `\nCODING CHALLENGE REQUIREMENT: Include EXACTLY 1 practical JavaScript function-writing coding question (set "isCoding": true on that 1 question, and "isCoding": false on all others).
+For that coding question:
+- "text": Clear problem statement describing inputs, output, and edge cases.
+- "starterCode": Valid JavaScript function starter snippet (e.g. "function solve(nums) {\\n  // Write your JavaScript solution\\n}") using only standard pure JavaScript (no DOM, no require/import, no network).
+- "functionName": Exact identifier of the function defined in starterCode (e.g. "solve").
+- "testCases": Exactly 3 deterministic unit test cases, each formatted as {"args": [...], "expected": <JSON-serializable expected return value>, "description": "short test description"}.`
+    : "";
+
   const systemPrompt = `You are an expert technical interviewer generating ${roundName.toUpperCase()} interview questions.
 Generate exactly ${count} unique, clear, spoken-friendly interview questions for the role "${config.role}" (${config.experience}).
 Topics to emphasize: ${(config.topics || []).join(", ") || config.role}.
 Thematic seed: ${seed}.
-Difficulty range: ${diffRange.min} to ${diffRange.max} (on 1-5 scale).
+Difficulty range: ${diffRange.min} to ${diffRange.max} (on 1-5 scale).${codingInstruction}
 ${config.resumeContext ? `Candidate background summary (do not leak verbatim): ${config.resumeContext.slice(0, 800)}` : ""}
 DO NOT repeat or paraphrase any of these prior questions:
 ${pastQuestions.slice(0, 25).map((q, i) => `${i + 1}. ${q}`).join("\n") || "(none)"}
@@ -239,7 +249,11 @@ Return ONLY valid JSON:
       "text": string,
       "topic": string,
       "difficulty": number (1-5),
-      "referenceRubric": string (concise key points a strong answer should cover)
+      "referenceRubric": string (concise key points a strong answer should cover),
+      "isCoding": boolean,
+      "starterCode": string (empty unless isCoding is true),
+      "functionName": string (empty unless isCoding is true),
+      "testCases": [{"args": array, "expected": any, "description": string}] (empty unless isCoding is true)
     }
   ]
 }`;
@@ -253,14 +267,47 @@ Return ONLY valid JSON:
   );
 
   const list = Array.isArray(data.questions) ? data.questions : [];
-  return list.slice(0, count).map((q) => ({
-    text: String(q.text || "").trim(),
-    topic: String(q.topic || config.topics?.[0] || "General").trim(),
-    round: roundName,
-    difficulty: Math.min(5, Math.max(1, Math.round(Number(q.difficulty || diffRange.base)))),
-    referenceRubric: String(q.referenceRubric || ""),
-    isAdaptiveProbe: false
-  })).filter((q) => q.text.length > 0);
+  let codingAssigned = false;
+
+  return list
+    .slice(0, count)
+    .map((q) => {
+      const fnName = String(q.functionName || "").trim();
+      const validFnName = /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(fnName);
+      const validTests = Array.isArray(q.testCases)
+        ? q.testCases
+            .filter((tc) => tc && Array.isArray(tc.args) && "expected" in tc)
+            .slice(0, 3)
+            .map((tc) => ({
+              args: tc.args,
+              expected: tc.expected,
+              description: String(tc.description || "").slice(0, 140)
+            }))
+        : [];
+      const isCoding =
+        roundName === "technical" &&
+        !codingAssigned &&
+        Boolean(q.isCoding) &&
+        validFnName &&
+        String(q.starterCode || "").trim().length > 0 &&
+        validTests.length >= 1;
+
+      if (isCoding) codingAssigned = true;
+
+      return {
+        text: String(q.text || "").trim(),
+        topic: String(q.topic || config.topics?.[0] || "General").trim(),
+        round: roundName,
+        difficulty: Math.min(5, Math.max(1, Math.round(Number(q.difficulty || diffRange.base)))),
+        referenceRubric: String(q.referenceRubric || ""),
+        isAdaptiveProbe: false,
+        isCoding,
+        starterCode: isCoding ? String(q.starterCode).trim() : "",
+        functionName: isCoding ? fnName : "",
+        testCases: isCoding ? validTests : []
+      };
+    })
+    .filter((q) => q.text.length > 0);
 }
 
 export async function generateAllRoundsParallel(config, historyByRound = {}) {
@@ -307,15 +354,33 @@ export async function generateAdaptiveFollowupQuestion({
   targetTopic,
   difficulty,
   mode,
-  askedTexts = []
+  askedTexts = [],
+  roundHistory = []
 }) {
   const probeInstruction =
     mode === "remedial_probe"
-      ? `The candidate showed hesitation or low score on "${targetTopic}". Ask a simpler, focused diagnostic follow-up question (difficulty ${difficulty}/5) to test foundational understanding.`
-      : `Escalate/calibrate the follow-up question on "${targetTopic}" at difficulty ${difficulty}/5.`;
+      ? `The candidate showed hesitation or low score on "${targetTopic}". Ask a simpler, focused diagnostic follow-up question (difficulty ${difficulty}/5) that explicitly references and probes the gap or claim in their earlier answer.`
+      : `Escalate/calibrate the follow-up question on "${targetTopic}" at difficulty ${difficulty}/5 by directly building upon or challenging specific claims, trade-offs, or implementations from their earlier answers.`;
 
-  const systemPrompt = `You are an adaptive AI interviewer conducting the ${round.toUpperCase()} round for "${role}" (${experience}).
+  const historyBlock =
+    Array.isArray(roundHistory) && roundHistory.length > 0
+      ? roundHistory
+          .slice(-5)
+          .map(
+            (turn, i) =>
+              `Turn ${i + 1} [${turn.topic || "General"}]:\n  Question: ${turn.question}\n  Candidate Answer: ${String(turn.transcript || "").slice(0, 600)}\n  Observed Scores/Confusion: C=${turn.scores?.correctness ?? "-"}/5, Cl=${turn.scores?.clarity ?? "-"}/5, D=${turn.scores?.depth ?? "-"}/5, confusion=${turn.confusion || "none"}`
+          )
+          .join("\n\n")
+      : "(no prior turns in this round)";
+
+  const systemPrompt = `You are an adaptive AI interviewer conducting a multi-turn ${round.toUpperCase()} round for "${role}" (${experience}).
 ${probeInstruction}
+
+PRIOR CONVERSATION IN THIS ROUND:
+${historyBlock}
+
+MANDATORY RULE: Your follow-up question MUST explicitly reference or challenge a concrete point, claim, or omission from the candidate's transcript above (without repeating any prior question).
+
 Avoid repeating any previous question:
 ${askedTexts.slice(-15).join("\n")}
 
@@ -330,7 +395,7 @@ Return ONLY valid JSON:
   const q = await callChatCompletion(
     [
       { role: "system", content: systemPrompt },
-      { role: "user", content: "Generate 1 adaptive follow-up question." }
+      { role: "user", content: "Generate 1 contextual multi-turn adaptive follow-up question." }
     ],
     { temperature: 0.5 }
   );

@@ -1,62 +1,53 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { GoogleLogin } from "@react-oauth/google";
 import { useAuth } from "../context/AuthContext.jsx";
 
+function decodeJwtPayload(token) {
+  try {
+    const base64Url = token.split(".")[1];
+    const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
+    const jsonPayload = decodeURIComponent(
+      atob(base64)
+        .split("")
+        .map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
+        .join("")
+    );
+    return JSON.parse(jsonPayload);
+  } catch {
+    return null;
+  }
+}
+
 export default function AuthPage() {
-  const { login, register, googleLogin } = useAuth();
+  const { login, register, googleLogin, googleRegister, googleResetPassword } = useAuth();
   const navigate = useNavigate();
 
   const [mode, setMode] = useState("login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [role, setRole] = useState("candidate");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [googleCredential, setGoogleCredential] = useState(null);
+  const [googleEmail, setGoogleEmail] = useState("");
+  const [showResetPassword, setShowResetPassword] = useState(false);
 
-  const googleBtnRef = useRef(null);
-  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
-
-  useEffect(() => {
-    if (!googleClientId || !googleBtnRef.current) return;
-
-    const initGoogle = () => {
-      if (!window.google?.accounts?.id || !googleBtnRef.current) return;
-      window.google.accounts.id.initialize({
-        client_id: googleClientId,
-        callback: async (response) => {
-          setError("");
-          setSubmitting(true);
-          try {
-            const user = await googleLogin(response.credential, role);
-            navigate(user.role === "recruiter" ? "/recruiter" : "/candidate");
-          } catch (err) {
-            setError(err.message);
-          } finally {
-            setSubmitting(false);
-          }
-        }
-      });
-      googleBtnRef.current.innerHTML = "";
-      window.google.accounts.id.renderButton(googleBtnRef.current, {
-        theme: "filled_black",
-        size: "large",
-        width: 380
-      });
-    };
-
-    if (window.google?.accounts?.id) {
-      initGoogle();
-      return;
+  const handleGoogleSuccess = (response) => {
+    if (response.credential) {
+      setGoogleCredential(response.credential);
+      const payload = decodeJwtPayload(response.credential);
+      if (payload?.email) {
+        setGoogleEmail(payload.email);
+      }
     }
+  };
 
-    const script = document.createElement("script");
-    script.src = "https://accounts.google.com/gsi/client";
-    script.async = true;
-    script.defer = true;
-    script.onload = initGoogle;
-    document.body.appendChild(script);
-  }, [googleClientId, role, googleLogin, navigate]);
+  const handleGoogleFailure = () => {
+    setError("Google sign-in failed. Please try again.");
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();

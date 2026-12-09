@@ -61,6 +61,12 @@ function sanitizeInterviewForClient(interviewObj) {
       round: q.round,
       difficulty: isCompleted ? q.difficulty : undefined,
       isAdaptiveProbe: q.isAdaptiveProbe,
+      isCoding: Boolean(q.isCoding),
+      starterCode: q.isCoding ? q.starterCode || "" : "",
+      functionName: q.isCoding ? q.functionName || "" : "",
+      testCases: q.isCoding ? q.testCases || [] : [],
+      codeSubmission: isCompleted ? q.codeSubmission || "" : undefined,
+      testPassSummary: isCompleted ? q.testPassSummary || "" : undefined,
       transcript: q.transcript,
       answeredAt: q.answeredAt,
       // Strict mid-interview state isolation: never leak rubric/scores/confusion until completed
@@ -302,15 +308,17 @@ router.post(
 // POST /api/interviews/:id/answer
 router.post("/:id/answer", requireAuth, requireRole("candidate"), async (req, res, next) => {
   try {
-    const { questionIndex, answerText } = req.body || {};
+    const { questionIndex, answerText, codeSubmission, testPassSummary } = req.body || {};
     const idx = Number(questionIndex);
     const cleanedAnswer = String(answerText || "").trim();
+    const cleanedCode = String(codeSubmission || "").trim();
+    const cleanedTestSummary = String(testPassSummary || "").trim();
 
     if (!Number.isInteger(idx) || idx < 0) {
       return res.status(400).json({ error: "Valid questionIndex is required." });
     }
-    if (!cleanedAnswer) {
-      return res.status(400).json({ error: "Answer text cannot be empty." });
+    if (!cleanedAnswer && !cleanedCode) {
+      return res.status(400).json({ error: "Answer text or code submission cannot be empty." });
     }
 
     const interview = await Interview.findOne({
@@ -333,6 +341,16 @@ router.post("/:id/answer", requireAuth, requireRole("candidate"), async (req, re
       return res.status(409).json({ error: "This question has already been answered." });
     }
 
+    const gradingAnswerText = currentQuestion.isCoding
+      ? [
+          cleanedCode ? `JavaScript Code Submission:\n${cleanedCode}` : "",
+          cleanedTestSummary ? `Automated Unit Test Result: ${cleanedTestSummary}` : "",
+          cleanedAnswer ? `Candidate Explanation: ${cleanedAnswer}` : ""
+        ]
+          .filter(Boolean)
+          .join("\n\n")
+      : cleanedAnswer;
+
     // Primary LLM grading + optional decoupled Python FastAPI Elo & semantic similarity enrichment
     const currentTopicElo = interview.topicElo.get(currentQuestion.topic) ?? 1200;
     const questionElo = 1000 + (currentQuestion.difficulty || 2) * 100;
@@ -341,20 +359,24 @@ router.post("/:id/answer", requireAuth, requireRole("candidate"), async (req, re
       gradeAnswerWithLLM({
         questionText: currentQuestion.text,
         referenceRubric: currentQuestion.referenceRubric,
-        candidateAnswer: cleanedAnswer,
+        candidateAnswer: gradingAnswerText,
         round: currentQuestion.round,
         topic: currentQuestion.topic
       }),
       gradeViaNlpMicroservice({
         questionText: currentQuestion.text,
         referenceRubric: currentQuestion.referenceRubric,
-        candidateAnswer: cleanedAnswer,
+        candidateAnswer: gradingAnswerText,
         topicElo: currentTopicElo,
         questionElo
       })
     ]);
 
-    currentQuestion.transcript = cleanedAnswer;
+    currentQuestion.transcript = gradingAnswerText;
+    if (currentQuestion.isCoding) {
+      currentQuestion.codeSubmission = cleanedCode;
+      currentQuestion.testPassSummary = cleanedTestSummary;
+    }
     currentQuestion.scores = llmResult.scores;
     currentQuestion.analysis = {
       ...llmResult.analysis,
@@ -378,6 +400,14 @@ router.post("/:id/answer", requireAuth, requireRole("candidate"), async (req, re
 
       if (decision.expand) {
         const askedTexts = interview.questions.map((q) => q.text);
+        const roundHistory = roundQuestions.map((q) => ({
+          question: q.text,
+          topic: q.topic,
+          transcript: q.transcript,
+          scores: q.scores,
+          confusion: q.analysis?.confusion || "none"
+        }));
+
         let probe = await generateAdaptiveFollowupQuestion({
           role: interview.role,
           round: roundName,
@@ -385,7 +415,8 @@ router.post("/:id/answer", requireAuth, requireRole("candidate"), async (req, re
           targetTopic: decision.targetTopic,
           difficulty: decision.nextDifficulty,
           mode: decision.mode,
-          askedTexts
+          askedTexts,
+          roundHistory
         });
 
         if (!isQuestionUnique(probe.text, askedTexts, 0.5)) {
@@ -396,7 +427,8 @@ router.post("/:id/answer", requireAuth, requireRole("candidate"), async (req, re
             targetTopic: `${decision.targetTopic} (practical scenario)`,
             difficulty: decision.nextDifficulty,
             mode: decision.mode,
-            askedTexts
+            askedTexts,
+            roundHistory
           });
         }
 

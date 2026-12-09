@@ -37,6 +37,18 @@ export function AuthProvider({ children }) {
     return res.user;
   };
 
+  const googleRegister = async (credential, password, role) => {
+    const res = await api.googleRegister({ credential, password, role });
+    setToken(res.token);
+    setUser(res.user);
+    return res.user;
+  };
+
+  const googleResetPassword = async (credential, newPassword) => {
+    const res = await api.googleResetPassword({ credential, newPassword });
+    return res;
+  };
+
   const googleLogin = async (credential, role) => {
     const res = await api.googleLogin({ credential, role });
     setToken(res.token);
@@ -62,7 +74,7 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, login, register, googleLogin, logout, deleteAccount, refreshUser }}
+      value={{ user, loading, login, register, googleRegister, googleResetPassword, googleLogin, logout, deleteAccount, refreshUser }}
     >
       {children}
     </AuthContext.Provider>

@@ -9,6 +9,29 @@ import { requireAuth, signToken } from "../middleware/auth.js";
 
 const router = express.Router();
 
+let googleTokenVerifier = async (credential) => {
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  if (!clientId) {
+    const err = new Error("Google OAuth is not configured on this server.");
+    err.statusCode = 501;
+    throw err;
+  }
+  const oauthClient = new OAuth2Client(clientId);
+  const ticket = await oauthClient.verifyIdToken({
+    idToken: credential,
+    audience: clientId
+  });
+  return ticket.getPayload();
+};
+
+export async function verifyGoogleCredential(credential) {
+  return googleTokenVerifier(credential);
+}
+
+export function setGoogleTokenVerifierForTesting(mockFn) {
+  googleTokenVerifier = mockFn;
+}
+
 function sanitizeUser(user) {
   return {
     id: user._id.toString(),
@@ -20,20 +43,34 @@ function sanitizeUser(user) {
   };
 }
 
-// POST /api/auth/register
-router.post("/register", async (req, res, next) => {
-  try {
-    const { name, email, password, role } = req.body || {};
+// POST /api/auth/register (Disabled: requires Google account verification)
+router.post("/register", (_req, res) => {
+  return res.status(403).json({
+    error: "Registration requires Google account verification"
+  });
+});
 
-    if (!name || !email || !password) {
-      return res.status(400).json({ error: "Name, email, and password are required." });
+// POST /api/auth/google/register (Google-Verified Account Creation with Password)
+router.post("/google/register", async (req, res, next) => {
+  try {
+    const { credential, password, role } = req.body || {};
+
+    if (!credential) {
+      return res.status(400).json({ error: "Missing Google ID token credential." });
     }
-    if (String(password).length < 6) {
+    if (!password || String(password).length < 6) {
       return res.status(400).json({ error: "Password must be at least 6 characters." });
     }
-    const normalizedRole = role === "recruiter" ? "recruiter" : "candidate";
-    const normalizedEmail = String(email).toLowerCase().trim();
+    if (role !== "candidate" && role !== "recruiter") {
+      return res.status(400).json({ error: "Role must be candidate or recruiter." });
+    }
 
+    const payload = await verifyGoogleCredential(credential);
+    if (!payload?.email || payload.email_verified !== true) {
+      return res.status(401).json({ error: "Google account email could not be verified." });
+    }
+
+    const normalizedEmail = String(payload.email).toLowerCase().trim();
     const existing = await User.findOne({ email: normalizedEmail });
     if (existing) {
       return res.status(409).json({ error: "An account with this email already exists." });
@@ -41,15 +78,57 @@ router.post("/register", async (req, res, next) => {
 
     const hashedPassword = await bcrypt.hash(String(password), 10);
     const user = await User.create({
-      name: String(name).trim(),
+      name: String(payload.name || normalizedEmail.split("@")[0]).trim(),
       email: normalizedEmail,
       password: hashedPassword,
-      role: normalizedRole
+      googleId: payload.sub || null,
+      role
     });
 
     const token = signToken(user);
     return res.status(201).json({ token, user: sanitizeUser(user) });
   } catch (err) {
+    if (err?.statusCode) {
+      return res.status(err.statusCode).json({ error: err.message });
+    }
+    next(err);
+  }
+});
+
+// POST /api/auth/google/reset-password (Google-Verified Password Reset)
+router.post("/google/reset-password", async (req, res, next) => {
+  try {
+    const { credential, newPassword } = req.body || {};
+
+    if (!credential) {
+      return res.status(400).json({ error: "Missing Google ID token credential." });
+    }
+    if (!newPassword || String(newPassword).length < 6) {
+      return res.status(400).json({ error: "New password must be at least 6 characters." });
+    }
+
+    const payload = await verifyGoogleCredential(credential);
+    if (!payload?.email || payload.email_verified !== true) {
+      return res.status(401).json({ error: "Google account email could not be verified." });
+    }
+
+    const normalizedEmail = String(payload.email).toLowerCase().trim();
+    const user = await User.findOne({ email: normalizedEmail });
+    if (!user) {
+      return res.status(404).json({ error: "No account found with this verified Google email." });
+    }
+
+    user.password = await bcrypt.hash(String(newPassword), 10);
+    if (!user.googleId && payload.sub) {
+      user.googleId = payload.sub;
+    }
+    await user.save();
+
+    return res.json({ message: "Password reset successful" });
+  } catch (err) {
+    if (err?.statusCode) {
+      return res.status(err.statusCode).json({ error: err.message });
+    }
     next(err);
   }
 });
@@ -83,21 +162,11 @@ router.post("/login", async (req, res, next) => {
 router.post("/google", async (req, res, next) => {
   try {
     const { credential, role } = req.body || {};
-    const clientId = process.env.GOOGLE_CLIENT_ID;
-
-    if (!clientId) {
-      return res.status(501).json({ error: "Google OAuth is not configured on this server." });
-    }
     if (!credential) {
       return res.status(400).json({ error: "Missing Google ID token credential." });
     }
 
-    const oauthClient = new OAuth2Client(clientId);
-    const ticket = await oauthClient.verifyIdToken({
-      idToken: credential,
-      audience: clientId
-    });
-    const payload = ticket.getPayload();
+    const payload = await verifyGoogleCredential(credential);
     if (!payload?.email) {
       return res.status(401).json({ error: "Unable to verify Google account email." });
     }
@@ -120,6 +189,9 @@ router.post("/google", async (req, res, next) => {
     const token = signToken(user);
     return res.json({ token, user: sanitizeUser(user) });
   } catch (err) {
+    if (err?.statusCode) {
+      return res.status(err.statusCode).json({ error: err.message });
+    }
     next(err);
   }
 });

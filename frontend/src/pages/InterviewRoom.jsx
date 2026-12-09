@@ -17,6 +17,114 @@ function isDesktopDevice() {
   return !mobileUA && !(hasCoarsePointer && !hasFinePointer) && !isNarrowViewport && canFullscreen;
 }
 
+const CODE_RUNNER_WORKER = `
+self.onmessage = function(e) {
+  const { code, functionName, args } = e.data;
+  try {
+    const fn = new Function('return ' + code)();
+    const result = fn(...args);
+    self.postMessage({ success: true, result });
+  } catch (err) {
+    self.postMessage({ success: false, error: err.message });
+  }
+};
+`;
+
+function CodeEditor({ question, onRunComplete }) {
+  const [code, setCode] = useState(question.starterCode || "");
+  const [results, setResults] = useState([]);
+  const [running, setRunning] = useState(false);
+
+  const runTests = () => {
+    setRunning(true);
+    const testCases = question.testCases || [];
+    const newResults = [];
+    let completed = 0;
+
+    if (testCases.length === 0) {
+      setRunning(false);
+      return;
+    }
+
+    testCases.forEach((tc, idx) => {
+      const blob = new Blob([CODE_RUNNER_WORKER], { type: 'application/javascript' });
+      const worker = new Worker(URL.createObjectURL(blob));
+      
+      const timeout = setTimeout(() => {
+        worker.terminate();
+        newResults[idx] = { pass: false, error: "Execution timed out (3s limit)" };
+        checkDone();
+      }, 3000);
+
+      worker.onmessage = (e) => {
+        clearTimeout(timeout);
+        worker.terminate();
+        if (e.data.success) {
+          const actual = e.data.result;
+          const pass = JSON.stringify(actual) === JSON.stringify(tc.expected);
+          newResults[idx] = { pass, actual };
+        } else {
+          newResults[idx] = { pass: false, error: e.data.error };
+        }
+        checkDone();
+      };
+
+      worker.postMessage({ code, functionName: question.functionName, args: tc.args });
+    });
+
+    function checkDone() {
+      completed++;
+      if (completed === testCases.length) {
+        setResults(newResults);
+        setRunning(false);
+        const passCount = newResults.filter(r => r.pass).length;
+        onRunComplete(code, `${passCount}/${testCases.length} tests passed`);
+      }
+    }
+  };
+
+  return (
+    <div style={{ marginTop: "16px", display: "flex", flexDirection: "column", gap: "12px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <span style={{ fontSize: "13px", fontWeight: 700, color: "var(--text-secondary)" }}>JavaScript Code Editor</span>
+        <button 
+          type="button" 
+          className="btn btn-secondary" 
+          style={{ padding: "4px 10px", fontSize: "12px" }}
+          onClick={runTests}
+          disabled={running}
+        >
+          {running ? "Running..." : "Run Tests"}
+        </button>
+      </div>
+      <textarea
+        className="textarea"
+        style={{ fontFamily: "monospace", fontSize: "13px", whiteSpace: "pre", overflow: "auto" }}
+        rows={12}
+        value={code}
+        onChange={(e) => setCode(e.target.value)}
+        placeholder="// Write your JavaScript solution here..."
+      />
+      {results.length > 0 && (
+        <div style={{ background: "var(--bg-surface)", padding: "12px", borderRadius: "8px", border: "1px solid var(--border)" }}>
+          <div style={{ fontSize: "12px", fontWeight: 700, marginBottom: "8px" }}>Test Results:</div>
+          <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+            {results.map((r, i) => (
+              <div key={i} style={{ fontSize: "12px", display: "flex", alignItems: "center", gap: "8px" }}>
+                <span className={`badge ${r.pass ? "badge-blue" : "badge-red"}`} style={{ minWidth: "50px", textAlign: "center" }}>
+                  {r.pass ? "PASS" : "FAIL"}
+                </span>
+                <span style={{ color: "var(--text-secondary)" }}>{question.testCases[i].description}</span>
+                {r.error && <span style={{ color: "#fca5a5" }}>({r.error})</span>}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function InterviewRoom() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -312,6 +420,9 @@ export default function InterviewRoom() {
     }
   };
 
+  const [codeSubmission, setCodeSubmission] = useState("");
+  const [testPassSummary, setTestPassSummary] = useState("");
+
   const handleSubmitAnswer = async (e) => {
     e.preventDefault();
     if (!answerText.trim() || fullscreenFrozen) return;
@@ -320,7 +431,9 @@ export default function InterviewRoom() {
     try {
       const res = await api.submitAnswer(id, {
         questionIndex: currentIdx,
-        answerText: answerText.trim()
+        answerText: answerText.trim(),
+        codeSubmission: codeSubmission || undefined,
+        testPassSummary: testPassSummary || undefined
       });
 
       if (res.completed) {
@@ -336,6 +449,8 @@ export default function InterviewRoom() {
       setInterview(res.interview);
       setCurrentIdx(res.nextQuestionIndex ?? currentIdx + 1);
       setAnswerText("");
+      setCodeSubmission("");
+      setTestPassSummary("");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -641,6 +756,16 @@ export default function InterviewRoom() {
           <h2 style={{ margin: "0 0 18px", fontSize: "20px", lineHeight: 1.45 }}>
             {question.text}
           </h2>
+
+          {question.isCoding && (
+            <CodeEditor 
+              question={question} 
+              onRunComplete={(code, summary) => {
+                setCodeSubmission(code);
+                setTestPassSummary(summary);
+              }}
+            />
+          )}
 
           <VoiceControls
             interviewId={id}

@@ -7,6 +7,7 @@ import RecruiterHome from "./pages/RecruiterHome.jsx";
 import CandidateHome from "./pages/CandidateHome.jsx";
 import InterviewRoom from "./pages/InterviewRoom.jsx";
 import InterviewReport from "./pages/InterviewReport.jsx";
+import { PrivacyPage, TermsPage } from "./pages/PrivacyPage.jsx";
 
 function ProtectedRoute({ role, children }) {
   const { user, loading } = useAuth();
@@ -37,6 +38,8 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<HomeRedirect />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
+          <Route path="/terms" element={<TermsPage />} />
           <Route
             path="/recruiter"
             element={
@@ -75,3 +78,4 @@ export default function App() {
     </AuthProvider>
   );
 }
+

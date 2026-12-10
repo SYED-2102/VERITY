@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { Link } from "react-router-dom";
 import { useNavigate } from "react-router-dom";
 import GoogleSignInButton from "../components/GoogleSignInButton.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
@@ -388,4 +389,10 @@ export default function AuthPage() {
       </div>
     </div>
   );
+
+      <div style={{ marginTop: "24px", display: "flex", gap: "16px", fontSize: "12px", color: "var(--text-secondary)" }}>
+        <Link to="/privacy" style={{ color: "var(--text-secondary)", textDecoration: "none" }}>Privacy Policy</Link>
+        <span>•</span>
+        <Link to="/terms" style={{ color: "var(--text-secondary)", textDecoration: "none" }}>Terms of Service</Link>
+      </div>
 }

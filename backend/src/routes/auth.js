@@ -43,39 +43,11 @@ function sanitizeUser(user) {
   };
 }
 
-// POST /api/auth/register (Email/password account creation)
-router.post("/register", async (req, res, next) => {
-  try {
-    const { name, email, password, role } = req.body || {};
-    if (!name || !email || !password) {
-      return res.status(400).json({ error: "Name, email and password are required." });
-    }
-    if (String(password).length < 6) {
-      return res.status(400).json({ error: "Password must be at least 6 characters." });
-    }
-    if (role !== "candidate" && role !== "recruiter") {
-      return res.status(400).json({ error: "Role must be candidate or recruiter." });
-    }
-
-    const normalizedEmail = String(email).toLowerCase().trim();
-    const existing = await User.findOne({ email: normalizedEmail });
-    if (existing) {
-      return res.status(409).json({ error: "An account with this email already exists." });
-    }
-
-    const hashedPassword = await bcrypt.hash(String(password), 10);
-    const user = await User.create({
-      name: String(name).trim(),
-      email: normalizedEmail,
-      password: hashedPassword,
-      role
-    });
-
-    const token = signToken(user);
-    return res.status(201).json({ token, user: sanitizeUser(user) });
-  } catch (err) {
-    next(err);
-  }
+// POST /api/auth/register (Disabled: requires Google account verification)
+router.post("/register", (_req, res) => {
+  return res.status(403).json({
+    error: "Registration requires Google account verification"
+  });
 });
 
 // POST /api/auth/google/register (Google-Verified Account Creation with Password)

@@ -1,6 +1,5 @@
 import React, { useState } from "react";
-import { Link } from "react-router-dom";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import GoogleSignInButton from "../components/GoogleSignInButton.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 
@@ -126,6 +125,7 @@ export default function AuthPage() {
       style={{
         minHeight: "100vh",
         display: "flex",
+        flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
         padding: "24px"
@@ -236,91 +236,71 @@ export default function AuthPage() {
             </button>
           </div>
         ) : mode === "register" ? (
-          <div>
-            <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div>
-                <label className="label">Full Name</label>
-                <input
-                  className="input"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Aarav Mehta"
-                />
+          <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+            <div>
+              <label className="label">Account Role</label>
+              <div className="grid-2">
+                <button
+                  type="button"
+                  className={`btn ${role === "candidate" ? "btn-primary" : "btn-secondary"}`}
+                  onClick={() => setRole("candidate")}
+                >
+                  Candidate
+                </button>
+                <button
+                  type="button"
+                  className={`btn ${role === "recruiter" ? "btn-primary" : "btn-secondary"}`}
+                  onClick={() => setRole("recruiter")}
+                >
+                  Recruiter
+                </button>
               </div>
+            </div>
 
-              <div>
-                <label className="label">Account Role</label>
-                <div className="grid-2">
-                  <button
-                    type="button"
-                    className={`btn ${role === "candidate" ? "btn-primary" : "btn-secondary"}`}
-                    onClick={() => setRole("candidate")}
-                  >
-                    Candidate
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn ${role === "recruiter" ? "btn-primary" : "btn-secondary"}`}
-                    onClick={() => setRole("recruiter")}
-                  >
-                    Recruiter
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label className="label">Email Address</label>
-                <input
-                  className="input"
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
-                />
-              </div>
-
-              <div>
-                <label className="label">Password</label>
-                <input
-                  className="input"
-                  type="password"
-                  required
-                  minLength={6}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Minimum 6 characters"
-                />
-              </div>
-
-              <div>
-                <label className="label">Confirm Password</label>
-                <input
-                  className="input"
-                  type="password"
-                  required
-                  minLength={6}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Re-enter password"
-                />
-              </div>
-
-              <button type="submit" className="btn btn-primary" disabled={submitting}>
-                {submitting ? "Creating Account..." : `Register as ${role === "recruiter" ? "Recruiter" : "Candidate"}`}
-              </button>
-            </form>
-
-            {hasGoogleAuth && (
-              <div style={{ marginTop: "16px", paddingTop: "16px", borderTop: "1px solid var(--border)" }}>
+            {!googleCredential ? (
+              <div style={{ marginTop: "12px" }}>
                 <div style={{ fontSize: "12px", color: "var(--text-secondary)", textAlign: "center", marginBottom: "10px" }}>
-                  Or register with Google OAuth 2.0
+                  Verify your account with Google OAuth 2.0
                 </div>
                 <div style={{ display: "flex", justifyContent: "center" }}>
                   <GoogleSignInButton onSuccess={handleGoogleSuccess} text="signup_with" />
                 </div>
               </div>
+            ) : (
+              <form onSubmit={handleGoogleRegister} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+                {googleEmail && (
+                  <div className="badge badge-blue" style={{ alignSelf: "flex-start" }}>
+                    Verified Email: {googleEmail}
+                  </div>
+                )}
+                <div>
+                  <label className="label">Set Account Password</label>
+                  <input
+                    className="input"
+                    type="password"
+                    required
+                    minLength={6}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Minimum 6 characters"
+                  />
+                </div>
+                <div>
+                  <label className="label">Confirm Password</label>
+                  <input
+                    className="input"
+                    type="password"
+                    required
+                    minLength={6}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Re-enter password"
+                  />
+                </div>
+                <button type="submit" className="btn btn-primary" disabled={submitting}>
+                  {submitting ? "Creating Account..." : `Register as ${role === "recruiter" ? "Recruiter" : "Candidate"}`}
+                </button>
+              </form>
             )}
           </div>
         ) : (
@@ -387,12 +367,12 @@ export default function AuthPage() {
           </div>
         )}
       </div>
-    </div>
-  );
 
       <div style={{ marginTop: "24px", display: "flex", gap: "16px", fontSize: "12px", color: "var(--text-secondary)" }}>
         <Link to="/privacy" style={{ color: "var(--text-secondary)", textDecoration: "none" }}>Privacy Policy</Link>
         <span>•</span>
         <Link to="/terms" style={{ color: "var(--text-secondary)", textDecoration: "none" }}>Terms of Service</Link>
       </div>
+    </div>
+  );
 }

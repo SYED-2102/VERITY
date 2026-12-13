@@ -286,3 +286,4 @@ cd nlp-evaluation-service
   - `VITE_API_URL=https://<your-render-backend-service>.onrender.com`
   - `VITE_GOOGLE_CLIENT_ID=<optional_oauth_client_id>`
 - Cold starts on Render's free tier are handled automatically by `SplashScreen.jsx` polling `GET /api/health` until the API gateway responds.
+

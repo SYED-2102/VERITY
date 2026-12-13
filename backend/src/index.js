@@ -5,8 +5,10 @@ import mongoose from "mongoose";
 import authRoutes from "./routes/auth.js";
 import jobRoutes from "./routes/jobs.js";
 import interviewRoutes from "./routes/interviews.js";
+import { createRateLimiter } from "./utils/trafficControl.js";
 
 const app = express();
+app.set("trust proxy", 1);
 const PORT = process.env.PORT || 5000;
 
 app.use(
@@ -16,6 +18,24 @@ app.use(
   })
 );
 app.use(express.json({ limit: "2mb" }));
+
+// Rate Limiters (configurable via environment variables)
+const WINDOW_MS = Number(process.env.RATE_LIMIT_WINDOW_MS) || 15 * 60 * 1000;
+const authLimiter = createRateLimiter({
+  windowMs: WINDOW_MS,
+  max: Number(process.env.RATE_LIMIT_AUTH_MAX) || 30,
+  keyPrefix: "rl:auth"
+});
+const jobsLimiter = createRateLimiter({
+  windowMs: WINDOW_MS,
+  max: Number(process.env.RATE_LIMIT_JOBS_MAX) || 120,
+  keyPrefix: "rl:jobs"
+});
+const interviewsLimiter = createRateLimiter({
+  windowMs: WINDOW_MS,
+  max: Number(process.env.RATE_LIMIT_INTERVIEWS_MAX) || 100,
+  keyPrefix: "rl:interviews"
+});
 
 // Health check endpoint (used by frontend splash screen to absorb cold starts)
 app.get("/api/health", (req, res) => {
@@ -28,9 +48,9 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-app.use("/api/auth", authRoutes);
-app.use("/api/jobs", jobRoutes);
-app.use("/api/interviews", interviewRoutes);
+app.use("/api/auth", authLimiter, authRoutes);
+app.use("/api/jobs", jobsLimiter, jobRoutes);
+app.use("/api/interviews", interviewsLimiter, interviewRoutes);
 
 // Global Error Handler
 app.use((err, req, res, next) => {

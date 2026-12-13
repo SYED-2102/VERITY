@@ -5,6 +5,7 @@ import { Application } from "../models/Application.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { validateAndExtractDocument, MAX_FILE_BYTES } from "../utils/documentGuard.js";
 import { parseJobDescriptionWithLLM, evaluateResumeAgainstJobWithLLM } from "../services/llm.js";
+import { getCache, setCache, invalidateCachePattern } from "../utils/trafficControl.js";
 
 const router = express.Router();
 
@@ -13,10 +14,17 @@ const upload = multer({
   limits: { fileSize: MAX_FILE_BYTES + 1024 } // allow guard to return explicit 400 error at > 5 MB
 });
 
-// GET /api/jobs
+// GET /api/jobs (Read Caching)
 router.get("/", requireAuth, async (req, res, next) => {
   try {
     const { mine, q } = req.query;
+    const cacheKey = `jobs_list:${req.user._id}:${req.user.role}:${mine || ""}:${q || ""}`;
+
+    const cached = await getCache(cacheKey);
+    if (cached) {
+      return res.json(cached);
+    }
+
     const filter = {};
 
     if (mine === "true" && req.user.role === "recruiter") {
@@ -35,7 +43,10 @@ router.get("/", requireAuth, async (req, res, next) => {
       .sort({ createdAt: -1 })
       .lean();
 
-    return res.json({ jobs });
+    const responsePayload = { jobs };
+    await setCache(cacheKey, responsePayload, 30); // 30s cache
+
+    return res.json(responsePayload);
   } catch (err) {
     next(err);
   }
@@ -56,14 +67,24 @@ router.get("/my/applications", requireAuth, requireRole("candidate"), async (req
   }
 });
 
-// GET /api/jobs/:id
+// GET /api/jobs/:id (Read Caching)
 router.get("/:id", requireAuth, async (req, res, next) => {
   try {
+    const cacheKey = `job_detail:${req.params.id}`;
+    const cached = await getCache(cacheKey);
+    if (cached) {
+      return res.json(cached);
+    }
+
     const job = await Job.findById(req.params.id).populate("recruiter", "name email").lean();
     if (!job) {
       return res.status(404).json({ error: "Job listing not found." });
     }
-    return res.json({ job });
+
+    const responsePayload = { job };
+    await setCache(cacheKey, responsePayload, 60);
+
+    return res.json(responsePayload);
   } catch (err) {
     next(err);
   }
@@ -151,6 +172,8 @@ router.post("/", requireAuth, requireRole("recruiter"), async (req, res, next) =
       status: "open"
     });
 
+    await invalidateCachePattern("jobs_list:");
+
     return res.status(201).json({ job });
   } catch (err) {
     next(err);
@@ -174,6 +197,10 @@ router.patch("/:id/status", requireAuth, requireRole("recruiter"), async (req, r
 
     job.status = nextStatus;
     await job.save();
+
+    await invalidateCachePattern("jobs_list:");
+    await invalidateCachePattern(`job_detail:${req.params.id}`);
+
     return res.json({ job });
   } catch (err) {
     next(err);
@@ -188,6 +215,10 @@ router.delete("/:id", requireAuth, requireRole("recruiter"), async (req, res, ne
       return res.status(404).json({ error: "Job not found or access denied." });
     }
     await Application.deleteMany({ job: job._id });
+
+    await invalidateCachePattern("jobs_list:");
+    await invalidateCachePattern(`job_detail:${req.params.id}`);
+
     return res.json({ message: "Job deleted." });
   } catch (err) {
     next(err);

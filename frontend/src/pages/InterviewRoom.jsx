@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { AlertTriangle, Camera, Maximize2, Play, ShieldAlert } from "lucide-react";
-import VoiceControls from "../components/VoiceControls.jsx";
+import { AlertTriangle, Camera, CheckCircle2, Maximize2, Mic, Play, ShieldAlert, Volume2 } from "lucide-react";
+import VoiceControls, { enforceTtsVolumeFloor, isSpeechPipelineSupported } from "../components/VoiceControls.jsx";
 import { useIntegrityProctor } from "../hooks/useIntegrityProctor.js";
 import { api } from "../services/api.js";
 
@@ -141,6 +141,112 @@ export default function InterviewRoom() {
   const [fullscreenFrozen, setFullscreenFrozen] = useState(false);
   const [fullscreenExits, setFullscreenExits] = useState(0);
   const [mobileBlocked, setMobileBlocked] = useState(false);
+  const [textFallbackActive, setTextFallbackActive] = useState(!isSpeechPipelineSupported());
+
+  // Pre-interview Speaker & Mic Check state
+  const [speakerConfirmed, setSpeakerConfirmed] = useState(!isSpeechPipelineSupported());
+  const [speakerTested, setSpeakerTested] = useState(false);
+  const [micCheckActive, setMicCheckActive] = useState(false);
+  const [micCheckLevel, setMicCheckLevel] = useState(0);
+  const [micTestPassed, setMicTestPassed] = useState(false);
+  const micTestStreamRef = useRef(null);
+  const micTestCtxRef = useRef(null);
+  const micTestAnimRef = useRef(null);
+
+  const stopMicCheck = useCallback(() => {
+    if (micTestAnimRef.current) {
+      cancelAnimationFrame(micTestAnimRef.current);
+      micTestAnimRef.current = null;
+    }
+    if (micTestStreamRef.current) {
+      micTestStreamRef.current.getTracks().forEach((t) => t.stop());
+      micTestStreamRef.current = null;
+    }
+    if (micTestCtxRef.current && micTestCtxRef.current.state !== "closed") {
+      micTestCtxRef.current.close().catch(() => {});
+      micTestCtxRef.current = null;
+    }
+    setMicCheckActive(false);
+    setMicCheckLevel(0);
+  }, []);
+
+  useEffect(() => {
+    return () => stopMicCheck();
+  }, [stopMicCheck]);
+
+  const handleTestSpeaker = () => {
+    setSpeakerTested(true);
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.25, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.55);
+        gain.connect(ctx.destination);
+
+        const osc1 = ctx.createOscillator();
+        osc1.type = "sine";
+        osc1.frequency.setValueAtTime(523.25, now);
+        osc1.frequency.setValueAtTime(659.25, now + 0.18);
+        osc1.connect(gain);
+        osc1.start(now);
+        osc1.stop(now + 0.55);
+      }
+    } catch {
+      // ignore audio context warning
+    }
+
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(
+        "Welcome to Verity. Audio check 1, 2, 3. Please ensure your output volume is above 50 percent."
+      );
+      utterance.volume = enforceTtsVolumeFloor(1.0);
+      utterance.rate = 1.0;
+      window.speechSynthesis.speak(utterance);
+    }
+  };
+
+  const handleToggleMicCheck = async () => {
+    if (micCheckActive) {
+      stopMicCheck();
+      return;
+    }
+    setError("");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      micTestStreamRef.current = stream;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = new AudioCtx();
+        micTestCtxRef.current = ctx;
+        const source = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        source.connect(analyser);
+
+        const dataArray = new Uint8Array(analyser.frequencyBinCount);
+        const tick = () => {
+          analyser.getByteFrequencyData(dataArray);
+          const avg = dataArray.reduce((a, b) => a + b, 0) / dataArray.length;
+          const level = Math.min(100, Math.round(avg * 1.8));
+          setMicCheckLevel(level);
+          if (level > 12) {
+            setMicTestPassed(true);
+          }
+          micTestAnimRef.current = requestAnimationFrame(tick);
+        };
+        micTestAnimRef.current = requestAnimationFrame(tick);
+      } else {
+        setMicTestPassed(true);
+      }
+      setMicCheckActive(true);
+    } catch {
+      setError("Could not access microphone for audio test. Please grant browser microphone permission.");
+    }
+  };
 
   const fullscreenExitsRef = useRef(0);
   const prevFullscreenRef = useRef(null);
@@ -529,46 +635,84 @@ export default function InterviewRoom() {
 
         <main
           style={{
-            maxWidth: "680px",
+            maxWidth: "720px",
             width: "100%",
             margin: "0 auto",
             padding: "40px 20px",
             flex: 1
           }}
         >
-          <div className="card" style={{ padding: "28px", display: "flex", flexDirection: "column", gap: "16px" }}>
+          <div className="card" style={{ padding: "28px", display: "flex", flexDirection: "column", gap: "20px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
-              <h1 style={{ margin: 0, fontSize: "22px" }}>Interview Readiness Check</h1>
+              <h1 style={{ margin: 0, fontSize: "22px" }}>Interview Readiness & Hardware Check</h1>
               <span className={`badge ${requireCamera ? "badge-amber" : "badge-blue"}`}>
                 {requireCamera ? "Camera Proctoring Required" : "Camera Optional"}
               </span>
             </div>
 
             <p style={{ margin: 0, fontSize: "14px", color: "var(--text-secondary)" }}>
-              You are about to begin your <strong>{interview.role}</strong> interview ({interview.questions.length} initial questions, {interview.mode} mode).
+              You are about to begin your <strong>{interview.role}</strong> interview ({interview.questions.length} initial questions, {interview.mode} mode). Complete the pre-interview audio check below before entering fullscreen.
             </p>
 
-            <div className="card" style={{ background: "var(--bg-surface)", padding: "14px", fontSize: "13px" }}>
-              <ul style={{ margin: 0, paddingLeft: "18px", display: "flex", flexDirection: "column", gap: "8px", color: "var(--text-secondary)" }}>
-                <li>
-                  <strong style={{ color: "var(--text-primary)" }}>Mandatory Fullscreen Lock:</strong> The exam runs in fullscreen mode. Exiting fullscreen freezes the UI and logs a violation (2 recovery chances allowed; a 3rd exit automatically submits and terminates the interview).
-                </li>
-                <li>
-                  <strong style={{ color: "var(--text-primary)" }}>Tab & Window Monitoring:</strong> Switching tabs or leaving the browser window is logged to your integrity scorecard.
-                </li>
-                <li>
-                  <strong style={{ color: "var(--text-primary)" }}>Microphone Required:</strong> Microphone access must be granted before starting for voice answering. Denied microphone access will block exam start.
-                </li>
-                {requireCamera ? (
-                  <li>
-                    <strong style={{ color: "var(--text-primary)" }}>Mandatory Webcam Proctoring:</strong> Camera access must be granted before starting. Covering, blurring, or disconnecting your camera for 20 continuous seconds triggers automatic termination.
-                  </li>
-                ) : (
-                  <li>
-                    <strong style={{ color: "var(--text-primary)" }}>Optional Webcam Proctor:</strong> Camera is not required for this session, though you may optionally enable it inside the exam room.
-                  </li>
+            {/* Speaker & Mic Check Step */}
+            <div className="card" style={{ background: "var(--bg-surface)", padding: "18px", display: "flex", flexDirection: "column", gap: "14px" }}>
+              <div style={{ fontSize: "14px", fontWeight: 700, color: "var(--text-primary)" }}>
+                1. Speaker & Audio Output Check (&gt;50% Volume Recommended)
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={handleTestSpeaker}
+                  style={{ padding: "8px 14px", fontSize: "13px" }}
+                >
+                  <Volume2 size={15} /> Test Speaker Chime & Voice Prompt
+                </button>
+                {speakerTested && (
+                  <span className="badge badge-green">
+                    <CheckCircle2 size={13} /> Chime played. Confirm output volume &gt; 50%.
+                  </span>
                 )}
-              </ul>
+              </div>
+              <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", cursor: "pointer", color: "var(--text-primary)" }}>
+                <input
+                  type="checkbox"
+                  checked={speakerConfirmed}
+                  onChange={(e) => setSpeakerConfirmed(e.target.checked)}
+                  style={{ width: "16px", height: "16px", accentColor: "var(--accent)" }}
+                />
+                I confirm I can hear the test prompt clearly and my master volume is above 50%.
+              </label>
+            </div>
+
+            <div className="card" style={{ background: "var(--bg-surface)", padding: "18px", display: "flex", flexDirection: "column", gap: "14px" }}>
+              <div style={{ fontSize: "14px", fontWeight: 700, color: "var(--text-primary)" }}>
+                2. Microphone & Voice Input Check
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={handleToggleMicCheck}
+                  style={{ padding: "8px 14px", fontSize: "13px" }}
+                >
+                  <Mic size={15} /> {micCheckActive ? "Stop Mic Test" : "Start Mic Live Test"}
+                </button>
+                {micTestPassed && (
+                  <span className="badge badge-green">
+                    <CheckCircle2 size={13} /> Microphone Level Detected ({micCheckLevel}%)
+                  </span>
+                )}
+              </div>
+              {micCheckActive && (
+                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                  <span style={{ fontSize: "12px", color: "var(--text-secondary)" }}>Input Level:</span>
+                  <div style={{ flex: 1, height: "8px", background: "var(--bg-input)", borderRadius: "4px", overflow: "hidden" }}>
+                    <div style={{ width: `${micCheckLevel}%`, height: "100%", background: "var(--success)", transition: "width 0.1s ease" }} />
+                  </div>
+                  <span style={{ fontSize: "12px", fontVariantNumeric: "tabular-nums", width: "36px" }}>{micCheckLevel}%</span>
+                </div>
+              )}
             </div>
 
             {error && <div className="alert-error">{error}</div>}
@@ -576,15 +720,15 @@ export default function InterviewRoom() {
             <button
               type="button"
               className="btn btn-primary"
-              disabled={startingExam}
+              disabled={startingExam || !speakerConfirmed}
               onClick={handleStartExam}
               style={{ width: "100%", padding: "12px" }}
             >
               <Play size={16} />
               {startingExam
-                ? requireCamera
-                  ? "Verifying Camera, Microphone & Entering Fullscreen..."
-                  : "Verifying Microphone & Entering Fullscreen..."
+                ? "Verifying Hardware & Entering Fullscreen..."
+                : !speakerConfirmed
+                ? "Please Confirm Speaker Audio Volume >50% to Continue"
                 : "Start Exam"}
             </button>
           </div>
@@ -769,28 +913,71 @@ export default function InterviewRoom() {
 
           <VoiceControls
             interviewId={id}
+            questionIndex={currentIdx}
             questionText={question.text}
+            isCoding={Boolean(question.isCoding)}
+            frozen={fullscreenFrozen}
             disabled={submitting || fullscreenFrozen}
             onTranscriptReady={(t) =>
               setAnswerText((prev) => (prev ? `${prev} ${t}` : t))
             }
+            onAutoSubmit={async (finalTranscript) => {
+              const cleaned = finalTranscript || answerText.trim();
+              if (!cleaned) return;
+              setSubmitting(true);
+              setError("");
+              try {
+                const res = await api.submitAnswer(id, {
+                  questionIndex: currentIdx,
+                  answerText: cleaned,
+                  codeSubmission: codeSubmission || undefined,
+                  testPassSummary: testPassSummary || undefined
+                });
+
+                if (res.completed) {
+                  terminationInProgressRef.current = true;
+                  await flushViolations();
+                  if (document.fullscreenElement) {
+                    document.exitFullscreen?.().catch(() => {});
+                  }
+                  navigate(`/report/${id}`, { replace: true });
+                  return;
+                }
+
+                setInterview(res.interview);
+                setCurrentIdx(res.nextQuestionIndex ?? currentIdx + 1);
+                setAnswerText("");
+                setCodeSubmission("");
+                setTestPassSummary("");
+              } catch (err) {
+                setError(err.message);
+              } finally {
+                setSubmitting(false);
+              }
+            }}
+            onFallbackModeChange={(fallbackActive) => setTextFallbackActive(fallbackActive)}
           />
 
           <form onSubmit={handleSubmitAnswer} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
             <textarea
               className="textarea"
               rows={8}
-              required
+              required={textFallbackActive}
               disabled={submitting || fullscreenFrozen}
               value={answerText}
               onChange={(e) => setAnswerText(e.target.value)}
-              placeholder="Type your response here or use 'Answer by Voice' above..."
+              placeholder={
+                textFallbackActive
+                  ? "Type your response here..."
+                  : "Spoken response will transcribe here automatically. You can also type or edit anytime..."
+              }
             />
 
             <button
-              type="submit"
+              type="button"
               className="btn btn-primary"
               disabled={submitting || fullscreenFrozen || !answerText.trim()}
+              onClick={handleSubmitAnswer}
               style={{ width: "100%", padding: "12px" }}
             >
               {submitting ? "Evaluating & calibrating next step..." : "Submit answer"}

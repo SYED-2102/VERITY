@@ -67,6 +67,7 @@ export function useIntegrityProctor(interviewId, active, { onCameraBlurTimeout, 
   const warmedUpRef = useRef(false);
   const blurSecondsRef = useRef(0);
   const blurLoggedRef = useRef(false);
+  const lastBlurAlertAtRef = useRef(0);
   const timeoutTriggeredRef = useRef(false);
   const faceMissingSecondsRef = useRef(0);
   const faceMissingLoggedRef = useRef(false);
@@ -203,8 +204,10 @@ export function useIntegrityProctor(interviewId, active, { onCameraBlurTimeout, 
         setCameraBlurred(true);
         setBlurSeconds(nextSec);
 
-        if (!blurLoggedRef.current) {
+        const now = Date.now();
+        if (!blurLoggedRef.current || now - lastBlurAlertAtRef.current >= 8000) {
           blurLoggedRef.current = true;
+          lastBlurAlertAtRef.current = now;
           enqueueEvent("camera_blur", blurReason);
         }
 
@@ -221,6 +224,7 @@ export function useIntegrityProctor(interviewId, active, { onCameraBlurTimeout, 
       } else if (blurSecondsRef.current > 0 || blurLoggedRef.current) {
         blurSecondsRef.current = 0;
         blurLoggedRef.current = false;
+        lastBlurAlertAtRef.current = 0;
         setCameraBlurred(false);
         setBlurSeconds(0);
       }

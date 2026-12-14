@@ -30,6 +30,7 @@ export default function VoiceControls({
   interviewId,
   questionIndex,
   questionText,
+  questionSessionRef,
   isCoding = false,
   onTranscriptReady,
   onAutoSubmit,
@@ -40,23 +41,52 @@ export default function VoiceControls({
   const speechSupported = isSpeechPipelineSupported();
   const [useTextFallback, setUseTextFallback] = useState(!speechSupported);
 
+  const sessionKey = `${interviewId}_${questionIndex}`;
+  const getSession = useCallback(() => {
+    if (!questionSessionRef?.current) {
+      return {
+        narrated: false,
+        remainingSeconds: DEFAULT_ANSWER_SECONDS,
+        phase: "narrating",
+        submitted: false
+      };
+    }
+    if (!questionSessionRef.current[sessionKey]) {
+      questionSessionRef.current[sessionKey] = {
+        narrated: false,
+        remainingSeconds: DEFAULT_ANSWER_SECONDS,
+        phase: "narrating",
+        submitted: false
+      };
+    }
+    return questionSessionRef.current[sessionKey];
+  }, [questionSessionRef, sessionKey]);
+
   const [avatarState, setAvatarState] = useState("idle"); // "idle" | "speaking" | "listening" | "thinking"
   const [statusText, setStatusText] = useState("");
   const [recording, setRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
-  const [secondsLeft, setSecondsLeft] = useState(DEFAULT_ANSWER_SECONDS);
+  const [secondsLeft, setSecondsLeft] = useState(() => getSession().remainingSeconds);
   const [micLevel, setMicLevel] = useState(0);
   const [voiceError, setVoiceError] = useState("");
 
-  // Refs for callbacks to prevent re-triggering effects on parent re-renders
+  // Refs for callbacks and props to prevent re-triggering effects on parent re-renders
   const onTranscriptReadyRef = useRef(onTranscriptReady);
   const onAutoSubmitRef = useRef(onAutoSubmit);
   const onFallbackModeChangeRef = useRef(onFallbackModeChange);
+  const questionTextRef = useRef(questionText);
+  const frozenRef = useRef(frozen);
+  const useTextFallbackRef = useRef(useTextFallback);
+  const speechSupportedRef = useRef(speechSupported);
 
   useEffect(() => {
     onTranscriptReadyRef.current = onTranscriptReady;
     onAutoSubmitRef.current = onAutoSubmit;
     onFallbackModeChangeRef.current = onFallbackModeChange;
+    questionTextRef.current = questionText;
+    frozenRef.current = frozen;
+    useTextFallbackRef.current = useTextFallback;
+    speechSupportedRef.current = speechSupported;
   });
 
   useEffect(() => {
@@ -110,7 +140,10 @@ export default function VoiceControls({
 
   const startPhase2Answering = useCallback(
     async (key, runId) => {
-      if (runId !== activeRunIdRef.current || frozen) return;
+      const session = getSession();
+      if (runId !== activeRunIdRef.current || frozenRef.current || session.submitted) return;
+      session.narrated = true;
+      session.phase = "answering";
       setAvatarState("listening");
       setStatusText("Listening... Speak your answer clearly.");
       setRecording(true);
@@ -158,21 +191,21 @@ export default function VoiceControls({
 
       if (!timerRef.current) {
         timerRef.current = setInterval(() => {
-          setSecondsLeft((prev) => {
-            if (prev <= 1) {
-              if (timerRef.current) {
-                clearInterval(timerRef.current);
-                timerRef.current = null;
-              }
-              handlePhase3Submit(key, runId);
-              return 0;
+          const session = getSession();
+          const next = Math.max(0, session.remainingSeconds - 1);
+          session.remainingSeconds = next;
+          setSecondsLeft(next);
+          if (next <= 0) {
+            if (timerRef.current) {
+              clearInterval(timerRef.current);
+              timerRef.current = null;
             }
-            return prev - 1;
-          });
+            handlePhase3Submit(key, runId);
+          }
         }, 1000);
       }
     },
-    [frozen, useTextFallback]
+    [getSession, useTextFallback]
   );
 
   const handleStopAndTranscribe = async () => {
@@ -269,6 +302,10 @@ export default function VoiceControls({
       if (submittedQuestionRef.current === key || isSubmittingPhase3Ref.current) {
         return;
       }
+      const session = getSession();
+      if (session.submitted) return;
+      session.submitted = true;
+      session.phase = "submitted";
       submittedQuestionRef.current = key;
       isSubmittingPhase3Ref.current = true;
 
@@ -339,7 +376,22 @@ export default function VoiceControls({
   );
 
   useEffect(() => {
-    if (!questionText || frozen) return;
+    const qText = questionTextRef.current;
+    if (!qText || frozenRef.current) return;
+
+    const session = getSession();
+    if (session.submitted) return;
+
+    const runId = ++activeRunIdRef.current;
+    setSecondsLeft(session.remainingSeconds);
+    setVoiceError("");
+    setRecording(false);
+    setTranscribing(false);
+
+    if (session.narrated) {
+      startPhase2Answering(questionKey, runId);
+      return;
+    }
 
     if (narratedQuestionRef.current === questionKey) {
       return;
@@ -355,13 +407,7 @@ export default function VoiceControls({
       window.speechSynthesis.cancel();
     }
 
-    const runId = ++activeRunIdRef.current;
-    setSecondsLeft(DEFAULT_ANSWER_SECONDS);
-    setVoiceError("");
-    setRecording(false);
-    setTranscribing(false);
-
-    if (useTextFallback || !speechSupported) {
+    if (useTextFallbackRef.current || !speechSupportedRef.current) {
       startPhase2Answering(questionKey, runId);
       return;
     }
@@ -369,7 +415,7 @@ export default function VoiceControls({
     setAvatarState("speaking");
     setStatusText("AI Interviewer is reading the question...");
 
-    speakUtterance(questionText, {
+    speakUtterance(qText, {
       volume: 1.0,
       onDone: () => {
         if (runId === activeRunIdRef.current) {
@@ -377,7 +423,7 @@ export default function VoiceControls({
         }
       }
     });
-  }, [questionKey, questionText, frozen, useTextFallback, speechSupported, speakUtterance, startPhase2Answering]);
+  }, [interviewId, questionIndex]);
 
   useEffect(() => {
     return () => {

@@ -148,6 +148,7 @@ export default function InterviewRoom() {
   const [speakerTested, setSpeakerTested] = useState(false);
   const [micCheckActive, setMicCheckActive] = useState(false);
   const [micCheckLevel, setMicCheckLevel] = useState(0);
+  const questionSessionRef = useRef({});
   const [micTestPassed, setMicTestPassed] = useState(false);
   const micTestStreamRef = useRef(null);
   const micTestCtxRef = useRef(null);
@@ -912,9 +913,11 @@ export default function InterviewRoom() {
           )}
 
           <VoiceControls
+            key={`voice-${interview._id}-${currentIdx}`}
             interviewId={id}
             questionIndex={currentIdx}
             questionText={question.text}
+            questionSessionRef={questionSessionRef}
             isCoding={Boolean(question.isCoding)}
             frozen={fullscreenFrozen}
             disabled={submitting || fullscreenFrozen}

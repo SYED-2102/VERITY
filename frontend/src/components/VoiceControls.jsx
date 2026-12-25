@@ -42,24 +42,18 @@ export default function VoiceControls({
   const [useTextFallback, setUseTextFallback] = useState(!speechSupported);
 
   const sessionKey = `${interviewId}_${questionIndex}`;
+  const localSessions = useRef({});
   const getSession = useCallback(() => {
-    if (!questionSessionRef?.current) {
-      return {
+    const sessions = questionSessionRef?.current ?? localSessions.current;
+    if (!sessions[sessionKey]) {
+      sessions[sessionKey] = {
         narrated: false,
         remainingSeconds: DEFAULT_ANSWER_SECONDS,
         phase: "narrating",
         submitted: false
       };
     }
-    if (!questionSessionRef.current[sessionKey]) {
-      questionSessionRef.current[sessionKey] = {
-        narrated: false,
-        remainingSeconds: DEFAULT_ANSWER_SECONDS,
-        phase: "narrating",
-        submitted: false
-      };
-    }
-    return questionSessionRef.current[sessionKey];
+    return sessions[sessionKey];
   }, [questionSessionRef, sessionKey]);
 
   const [avatarState, setAvatarState] = useState("idle"); // "idle" | "speaking" | "listening" | "thinking"
@@ -74,19 +68,13 @@ export default function VoiceControls({
   const onTranscriptReadyRef = useRef(onTranscriptReady);
   const onAutoSubmitRef = useRef(onAutoSubmit);
   const onFallbackModeChangeRef = useRef(onFallbackModeChange);
-  const questionTextRef = useRef(questionText);
   const frozenRef = useRef(frozen);
-  const useTextFallbackRef = useRef(useTextFallback);
-  const speechSupportedRef = useRef(speechSupported);
 
   useEffect(() => {
     onTranscriptReadyRef.current = onTranscriptReady;
     onAutoSubmitRef.current = onAutoSubmit;
     onFallbackModeChangeRef.current = onFallbackModeChange;
-    questionTextRef.current = questionText;
     frozenRef.current = frozen;
-    useTextFallbackRef.current = useTextFallback;
-    speechSupportedRef.current = speechSupported;
   });
 
   useEffect(() => {
@@ -94,7 +82,7 @@ export default function VoiceControls({
   }, [useTextFallback]);
 
   // Per-question state locks and single timer ref
-  const narratedQuestionRef = useRef(null);
+  const activeQuestionRef = useRef(null);
   const submittedQuestionRef = useRef(null);
   const timerRef = useRef(null);
   const mediaRecorderRef = useRef(null);
@@ -118,14 +106,11 @@ export default function VoiceControls({
     utterance.rate = 1.0;
     utterance.volume = enforceTtsVolumeFloor(volume);
 
-    let finished = false;
     const finishOnce = () => {
-      if (finished) return;
-      finished = true;
-      if (ttsWatchdogRef.current) {
-        clearTimeout(ttsWatchdogRef.current);
-        ttsWatchdogRef.current = null;
-      }
+      // A cancelled utterance can deliver a late end/error after a new one starts.
+      if (ttsWatchdogRef.current !== watchdog) return;
+      clearTimeout(watchdog);
+      ttsWatchdogRef.current = null;
       onDone?.();
     };
 
@@ -133,16 +118,22 @@ export default function VoiceControls({
     utterance.onerror = finishOnce;
 
     const maxDurationMs = Math.max(8000, text.length * 95);
-    ttsWatchdogRef.current = setTimeout(finishOnce, maxDurationMs);
+    const watchdog = setTimeout(finishOnce, maxDurationMs);
+    ttsWatchdogRef.current = watchdog;
 
     window.speechSynthesis.speak(utterance);
   }, []);
 
   const startPhase2Answering = useCallback(
-    async (key, runId) => {
+    async (runId) => {
       const session = getSession();
-      if (runId !== activeRunIdRef.current || frozenRef.current || session.submitted) return;
+      if (runId !== activeRunIdRef.current || session.submitted) return;
       session.narrated = true;
+      if (frozenRef.current) {
+        // The narration finished during a fullscreen warning. Resume on re-entry.
+        activeQuestionRef.current = null;
+        return;
+      }
       session.phase = "answering";
       setAvatarState("listening");
       setStatusText("Listening... Speak your answer clearly.");
@@ -151,7 +142,7 @@ export default function VoiceControls({
       if (!useTextFallback && navigator.mediaDevices?.getUserMedia) {
         try {
           const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          if (runId !== activeRunIdRef.current) {
+          if (runId !== activeRunIdRef.current || session.submitted) {
             stream.getTracks().forEach((t) => t.stop());
             return;
           }
@@ -186,23 +177,8 @@ export default function VoiceControls({
           recorder.start();
         } catch {
           setVoiceError("Microphone access denied or unavailable.");
+          setRecording(false);
         }
-      }
-
-      if (!timerRef.current) {
-        timerRef.current = setInterval(() => {
-          const session = getSession();
-          const next = Math.max(0, session.remainingSeconds - 1);
-          session.remainingSeconds = next;
-          setSecondsLeft(next);
-          if (next <= 0) {
-            if (timerRef.current) {
-              clearInterval(timerRef.current);
-              timerRef.current = null;
-            }
-            handlePhase3Submit(key, runId);
-          }
-        }, 1000);
       }
     },
     [getSession, useTextFallback]
@@ -258,7 +234,7 @@ export default function VoiceControls({
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (runId !== activeRunIdRef.current) {
+      if (runId !== activeRunIdRef.current || getSession().submitted) {
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
@@ -298,7 +274,7 @@ export default function VoiceControls({
   };
 
   const handlePhase3Submit = useCallback(
-    async (key, runId) => {
+    async (key) => {
       if (submittedQuestionRef.current === key || isSubmittingPhase3Ref.current) {
         return;
       }
@@ -312,6 +288,10 @@ export default function VoiceControls({
       if (timerRef.current) {
         clearInterval(timerRef.current);
         timerRef.current = null;
+      }
+      if (ttsWatchdogRef.current) {
+        clearTimeout(ttsWatchdogRef.current);
+        ttsWatchdogRef.current = null;
       }
       if (animFrameRef.current) {
         cancelAnimationFrame(animFrameRef.current);
@@ -372,62 +352,56 @@ export default function VoiceControls({
         }
       });
     },
-    [interviewId, speakUtterance]
+    [interviewId, getSession, speakUtterance]
   );
 
   useEffect(() => {
-    const qText = questionTextRef.current;
-    if (!qText || frozenRef.current) return;
+    if (!questionText || frozen || activeQuestionRef.current === sessionKey) return;
 
     const session = getSession();
     if (session.submitted) return;
 
+    activeQuestionRef.current = sessionKey;
     const runId = ++activeRunIdRef.current;
     setSecondsLeft(session.remainingSeconds);
     setVoiceError("");
     setRecording(false);
     setTranscribing(false);
 
-    if (session.narrated) {
-      startPhase2Answering(questionKey, runId);
-      return;
+    // The 45 seconds belong to the visible question, including narration.
+    // Microphone setup, replay and fullscreen recovery never restart this clock.
+    if (!timerRef.current) {
+      isSubmittingPhase3Ref.current = false;
+      timerRef.current = setInterval(() => {
+        session.remainingSeconds = Math.max(0, session.remainingSeconds - 1);
+        setSecondsLeft(session.remainingSeconds);
+        if (session.remainingSeconds === 0) handlePhase3Submit(questionKey);
+      }, 1000);
     }
 
-    if (narratedQuestionRef.current === questionKey) {
-      return;
-    }
-    narratedQuestionRef.current = questionKey;
-    isSubmittingPhase3Ref.current = false;
-
-    if (timerRef.current) {
-      clearInterval(timerRef.current);
-      timerRef.current = null;
-    }
-    if ("speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
-
-    if (useTextFallbackRef.current || !speechSupportedRef.current) {
-      startPhase2Answering(questionKey, runId);
+    if (session.narrated || useTextFallback || !speechSupported) {
+      startPhase2Answering(runId);
       return;
     }
 
     setAvatarState("speaking");
     setStatusText("AI Interviewer is reading the question...");
 
-    speakUtterance(qText, {
-      volume: 1.0,
-      onDone: () => {
-        if (runId === activeRunIdRef.current) {
-          startPhase2Answering(questionKey, runId);
-        }
-      }
+    // Strict Mode runs setup, cleanup and setup again before this microtask.
+    // Only the surviving mount should send the question to speech synthesis.
+    queueMicrotask(() => {
+      if (runId !== activeRunIdRef.current) return;
+      speakUtterance(questionText, {
+        volume: 1.0,
+        onDone: () => startPhase2Answering(runId)
+      });
     });
-  }, [interviewId, questionIndex]);
+  }, [sessionKey, questionKey, questionText, frozen, getSession, useTextFallback, speechSupported, speakUtterance, startPhase2Answering, handlePhase3Submit]);
 
   useEffect(() => {
     return () => {
       activeRunIdRef.current++;
+      activeQuestionRef.current = null;
       if (timerRef.current) {
         clearInterval(timerRef.current);
         timerRef.current = null;
@@ -461,14 +435,14 @@ export default function VoiceControls({
   }, []);
 
   const handleSkipNarration = () => {
-    if ("speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
     if (ttsWatchdogRef.current) {
       clearTimeout(ttsWatchdogRef.current);
       ttsWatchdogRef.current = null;
     }
-    startPhase2Answering(questionKey, activeRunIdRef.current);
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    startPhase2Answering(activeRunIdRef.current);
   };
 
   const handleReplayQuestion = () => {
@@ -509,7 +483,7 @@ export default function VoiceControls({
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-            {avatarState === "speaking" && !recording && (
+            {avatarState === "speaking" && !recording && secondsLeft > 0 && (
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -543,7 +517,7 @@ export default function VoiceControls({
               </button>
             ) : null}
 
-            {!recording && avatarState !== "speaking" && !transcribing && (
+            {!recording && avatarState !== "speaking" && !transcribing && secondsLeft > 0 && (
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -557,6 +531,8 @@ export default function VoiceControls({
           </div>
 
           <div
+            role="timer"
+            aria-label="Time remaining"
             style={{
               display: "flex",
               alignItems: "center",
@@ -579,7 +555,7 @@ export default function VoiceControls({
               0:{String(secondsLeft).padStart(2, "0")}
             </span>
             <span style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
-              {recording ? "Time Remaining" : "Answer Timer"}
+              Time Remaining
             </span>
           </div>
         </div>
@@ -600,6 +576,9 @@ export default function VoiceControls({
         >
           <span style={{ fontSize: "13px", color: "#fcd34d" }}>
             Speech/Recording APIs unsupported in this browser. Use text input fallback.
+          </span>
+          <span role="timer" aria-label="Time remaining" style={{ fontVariantNumeric: "tabular-nums", color: timerColor }}>
+            0:{String(secondsLeft).padStart(2, "0")}
           </span>
           <button
             type="button"

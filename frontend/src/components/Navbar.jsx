@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { LogOut, Trash2 } from "lucide-react";
 import { useAuth } from "../context/AuthContext.jsx";
+import Brand from "./Brand.jsx";
 
 export default function Navbar() {
   const { user, logout, deleteAccount } = useAuth();
@@ -20,42 +21,21 @@ export default function Navbar() {
   };
 
   return (
-    <header
-      style={{
-        borderBottom: "1px solid var(--border)",
-        background: "rgba(15, 23, 42, 0.9)",
-        backdropFilter: "blur(8px)",
-        position: "sticky",
-        top: 0,
-        zIndex: 30
-      }}
-    >
-      <div
-        className="container"
-        style={{
-          padding: "14px 20px",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "12px"
-        }}
-      >
-        <Link
-          to={user.role === "recruiter" ? "/recruiter" : "/candidate"}
-          style={{ fontSize: "20px", fontWeight: 800, color: "#60a5fa" }}
-        >
-          Verity
+    <header className="workspace-bar">
+      <div className="container">
+        <Link to={user.role === "recruiter" ? "/recruiter" : "/candidate"}>
+          <Brand />
         </Link>
 
-        <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
-          <span style={{ fontSize: "13px", color: "var(--text-secondary)" }}>
+        <div className="workspace-actions">
+          <span>
             {user.name} · <strong style={{ color: "var(--text-primary)" }}>{user.role}</strong>
           </span>
 
           {!confirmDelete ? (
             <button
               type="button"
-              className="btn btn-secondary"
+              className="btn btn-secondary delete-action"
               style={{ padding: "6px 10px", fontSize: "12px" }}
               onClick={() => setConfirmDelete(true)}
               title="Delete account"

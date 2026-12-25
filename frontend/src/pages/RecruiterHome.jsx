@@ -171,7 +171,10 @@ export default function RecruiterHome() {
             flexWrap: "wrap"
           }}
         >
-          <h1 style={{ margin: 0, fontSize: "24px" }}>Your job postings</h1>
+          <div>
+            <div className="kicker">Recruiter workspace</div>
+            <h1 className="workspace-title">Your job postings</h1>
+          </div>
           <button
             type="button"
             className={`btn ${showForm ? "btn-secondary" : "btn-primary"}`}

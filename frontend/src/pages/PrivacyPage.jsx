@@ -3,20 +3,20 @@ import { Link } from "react-router-dom";
 
 export function PrivacyPage() {
   return (
-    <div style={{ minHeight: "100vh", backgroundColor: "var(--bg-main, #0f172a)", color: "var(--text-main, #f8fafc)", padding: "40px 20px", display: "flex", justifyContent: "center" }}>
+    <div style={{ minHeight: "100vh", backgroundColor: "var(--bg-page)", color: "var(--text-main, #f8fafc)", padding: "40px 20px", display: "flex", justifyContent: "center" }}>
       <div style={{ maxWidth: "800px", width: "100%" }}>
-        <div style={{ marginBottom: "24px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div style={{ marginBottom: "24px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "16px" }}>
           <div>
-            <h1 style={{ fontSize: "28px", fontWeight: 800, color: "#60a5fa", margin: "0 0 6px" }}>Privacy Policy</h1>
-            <p style={{ margin: 0, fontSize: "14px", color: "var(--text-secondary, #94a3b8)" }}>Verity — AI-Powered Hiring & Adaptive Interviewing Platform</p>
+            <h1 style={{ fontSize: "28px", fontWeight: 800, color: "var(--accent)", margin: "0 0 6px" }}>Privacy Policy</h1>
+            <p style={{ margin: 0, fontSize: "14px", color: "var(--text-secondary, #94a3b8)" }}>VeriSpoke — AI-Powered Hiring & Adaptive Interviewing Platform</p>
           </div>
           <Link to="/" className="btn btn-secondary" style={{ textDecoration: "none", fontSize: "14px" }}>Back to Login</Link>
         </div>
 
-        <div className="card" style={{ padding: "32px", display: "flex", flexDirection: "column", gap: "20px" }}>
+        <div className="card" style={{ display: "flex", flexDirection: "column", gap: "20px", overflowWrap: "anywhere" }}>
           <section>
             <h2 style={{ fontSize: "18px", fontWeight: 700, color: "#f8fafc", marginBottom: "8px" }}>1. App Identity</h2>
-            <p style={{ margin: 0, fontSize: "14px", lineHeight: 1.6, color: "var(--text-secondary, #cbd5e1)" }}>Verity — AI-Powered Hiring & Adaptive Interviewing Platform.</p>
+            <p style={{ margin: 0, fontSize: "14px", lineHeight: 1.6, color: "var(--text-secondary, #cbd5e1)" }}>VeriSpoke — AI-Powered Hiring & Adaptive Interviewing Platform.</p>
           </section>
           <section>
             <h2 style={{ fontSize: "18px", fontWeight: 700, color: "#f8fafc", marginBottom: "8px" }}>2. Data Collected</h2>
@@ -32,7 +32,7 @@ export function PrivacyPage() {
           </section>
           <section>
             <h2 style={{ fontSize: "18px", fontWeight: 700, color: "#f8fafc", marginBottom: "8px" }}>5. Contact</h2>
-            <p style={{ margin: 0, fontSize: "14px", lineHeight: 1.6, color: "var(--text-secondary, #cbd5e1)" }}>Contact email: <a href="mailto:syedmujtaba2102@gmail.com" style={{ color: "#60a5fa", textDecoration: "none" }}>syedmujtaba2102@gmail.com</a>.</p>
+            <p style={{ margin: 0, fontSize: "14px", lineHeight: 1.6, color: "var(--text-secondary, #cbd5e1)" }}>Contact email: <a href="mailto:syedmujtaba2102@gmail.com" style={{ color: "var(--accent)", textDecoration: "none" }}>syedmujtaba2102@gmail.com</a>.</p>
           </section>
         </div>
       </div>
@@ -42,20 +42,20 @@ export function PrivacyPage() {
 
 export function TermsPage() {
   return (
-    <div style={{ minHeight: "100vh", backgroundColor: "var(--bg-main, #0f172a)", color: "var(--text-main, #f8fafc)", padding: "40px 20px", display: "flex", justifyContent: "center" }}>
+    <div style={{ minHeight: "100vh", backgroundColor: "var(--bg-page)", color: "var(--text-main, #f8fafc)", padding: "40px 20px", display: "flex", justifyContent: "center" }}>
       <div style={{ maxWidth: "800px", width: "100%" }}>
-        <div style={{ marginBottom: "24px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div style={{ marginBottom: "24px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "16px" }}>
           <div>
-            <h1 style={{ fontSize: "28px", fontWeight: 800, color: "#60a5fa", margin: "0 0 6px" }}>Terms of Service</h1>
-            <p style={{ margin: 0, fontSize: "14px", color: "var(--text-secondary, #94a3b8)" }}>Verity — AI-Powered Hiring & Adaptive Interviewing Platform</p>
+            <h1 style={{ fontSize: "28px", fontWeight: 800, color: "var(--accent)", margin: "0 0 6px" }}>Terms of Service</h1>
+            <p style={{ margin: 0, fontSize: "14px", color: "var(--text-secondary, #94a3b8)" }}>VeriSpoke — AI-Powered Hiring & Adaptive Interviewing Platform</p>
           </div>
           <Link to="/" className="btn btn-secondary" style={{ textDecoration: "none", fontSize: "14px" }}>Back to Login</Link>
         </div>
 
-        <div className="card" style={{ padding: "32px", display: "flex", flexDirection: "column", gap: "20px" }}>
+        <div className="card" style={{ display: "flex", flexDirection: "column", gap: "20px", overflowWrap: "anywhere" }}>
           <section>
             <h2 style={{ fontSize: "18px", fontWeight: 700, color: "#f8fafc", marginBottom: "8px" }}>1. Overview</h2>
-            <p style={{ margin: 0, fontSize: "14px", lineHeight: 1.6, color: "var(--text-secondary, #cbd5e1)" }}>Acceptance of terms for Verity platform usage.</p>
+            <p style={{ margin: 0, fontSize: "14px", lineHeight: 1.6, color: "var(--text-secondary, #cbd5e1)" }}>Acceptance of terms for VeriSpoke platform usage.</p>
           </section>
           <section>
             <h2 style={{ fontSize: "18px", fontWeight: 700, color: "#f8fafc", marginBottom: "8px" }}>2. Candidate & Recruiter Use</h2>
@@ -71,7 +71,7 @@ export function TermsPage() {
           </section>
           <section>
             <h2 style={{ fontSize: "18px", fontWeight: 700, color: "#f8fafc", marginBottom: "8px" }}>5. Contact</h2>
-            <p style={{ margin: 0, fontSize: "14px", lineHeight: 1.6, color: "var(--text-secondary, #cbd5e1)" }}>Contact email: <a href="mailto:syedmujtaba2102@gmail.com" style={{ color: "#60a5fa", textDecoration: "none" }}>syedmujtaba2102@gmail.com</a>.</p>
+            <p style={{ margin: 0, fontSize: "14px", lineHeight: 1.6, color: "var(--text-secondary, #cbd5e1)" }}>Contact email: <a href="mailto:syedmujtaba2102@gmail.com" style={{ color: "var(--accent)", textDecoration: "none" }}>syedmujtaba2102@gmail.com</a>.</p>
           </section>
         </div>
       </div>

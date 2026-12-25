@@ -1,5 +1,7 @@
 import React, { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+import { ArrowRight, BriefcaseBusiness, LockKeyhole, Mail, UserRound } from "lucide-react";
+import Landing from "../components/Landing.jsx";
 import GoogleSignInButton from "../components/GoogleSignInButton.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 
@@ -121,62 +123,35 @@ export default function AuthPage() {
   };
 
   return (
-    <div
-      style={{
-        minHeight: "100vh",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: "24px"
-      }}
-    >
-      <div className="card" style={{ width: "100%", maxWidth: "440px", padding: "28px" }}>
-        <div style={{ marginBottom: "20px" }}>
-          <div style={{ fontSize: "26px", fontWeight: 800, color: "#60a5fa" }}>Verity</div>
-          <p style={{ margin: "6px 0 0", color: "var(--text-secondary)", fontSize: "14px" }}>
-            AI-Powered Hiring & Adaptive Interviewing Platform
-          </p>
-        </div>
-
-        <div style={{ display: "flex", gap: "8px", marginBottom: "20px" }}>
+    <Landing>
+      <div className="account-panel">
+        <h2 id="account-title">
+          {showResetPassword ? "Reset password" : mode === "login" ? "Welcome back" : "Create account"}
+        </h2>
+        <p className="account-switch">
+          {mode === "login" ? "New to VeriSpoke?" : "Already have an account?"}{" "}
           <button
             type="button"
-            className={`btn ${mode === "login" && !showResetPassword ? "btn-primary" : "btn-secondary"}`}
-            style={{ flex: 1 }}
+            className="text-action"
             onClick={() => {
-              setMode("login");
+              setMode(mode === "login" ? "register" : "login");
               setShowResetPassword(false);
               setGoogleCredential(null);
               setError("");
             }}
           >
-            Sign In
+            {mode === "login" ? "Create account" : "Sign in"}
           </button>
-          <button
-            type="button"
-            className={`btn ${mode === "register" ? "btn-primary" : "btn-secondary"}`}
-            style={{ flex: 1 }}
-            onClick={() => {
-              setMode("register");
-              setShowResetPassword(false);
-              setGoogleCredential(null);
-              setError("");
-            }}
-          >
-            Create Account
-          </button>
-        </div>
+        </p>
 
         {error && (
-          <div className="alert-error" style={{ marginBottom: "16px" }}>
+          <div className="alert-error" role="alert" style={{ marginBottom: "16px" }}>
             {error}
           </div>
         )}
 
         {showResetPassword ? (
           <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-            <h3 style={{ margin: "0 0 4px", fontSize: "16px" }}>Reset Password with Google Verification</h3>
             <p style={{ margin: 0, fontSize: "13px", color: "var(--text-secondary)" }}>
               Authenticate with your Google account to verify your identity before setting a new password.
             </p>
@@ -193,8 +168,10 @@ export default function AuthPage() {
                   </div>
                 )}
                 <div>
-                  <label className="label">New Password</label>
+                  <label className="label" htmlFor="reset-password">New password</label>
                   <input
+                    id="reset-password"
+                    autoComplete="new-password"
                     className="input"
                     type="password"
                     required
@@ -205,8 +182,10 @@ export default function AuthPage() {
                   />
                 </div>
                 <div>
-                  <label className="label">Confirm New Password</label>
+                  <label className="label" htmlFor="reset-confirm">Confirm new password</label>
                   <input
+                    id="reset-confirm"
+                    autoComplete="new-password"
                     className="input"
                     type="password"
                     required
@@ -238,21 +217,23 @@ export default function AuthPage() {
         ) : mode === "register" ? (
           <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
             <div>
-              <label className="label">Account Role</label>
-              <div className="grid-2">
+              <span className="label">Account role</span>
+              <div className="role-choice" role="group" aria-label="Account role">
                 <button
                   type="button"
                   className={`btn ${role === "candidate" ? "btn-primary" : "btn-secondary"}`}
+                  aria-pressed={role === "candidate"}
                   onClick={() => setRole("candidate")}
                 >
-                  Candidate
+                  <UserRound size={16} /> Candidate
                 </button>
                 <button
                   type="button"
                   className={`btn ${role === "recruiter" ? "btn-primary" : "btn-secondary"}`}
+                  aria-pressed={role === "recruiter"}
                   onClick={() => setRole("recruiter")}
                 >
-                  Recruiter
+                  <BriefcaseBusiness size={16} /> Recruiter
                 </button>
               </div>
             </div>
@@ -260,7 +241,7 @@ export default function AuthPage() {
             {!googleCredential ? (
               <div style={{ marginTop: "12px" }}>
                 <div style={{ fontSize: "12px", color: "var(--text-secondary)", textAlign: "center", marginBottom: "10px" }}>
-                  Verify your account with Google OAuth 2.0
+                  Verify your email with Google, then set a password.
                 </div>
                 <div style={{ display: "flex", justifyContent: "center" }}>
                   <GoogleSignInButton onSuccess={handleGoogleSuccess} text="signup_with" />
@@ -274,8 +255,10 @@ export default function AuthPage() {
                   </div>
                 )}
                 <div>
-                  <label className="label">Set Account Password</label>
+                  <label className="label" htmlFor="new-password">Set account password</label>
                   <input
+                    id="new-password"
+                    autoComplete="new-password"
                     className="input"
                     type="password"
                     required
@@ -286,8 +269,10 @@ export default function AuthPage() {
                   />
                 </div>
                 <div>
-                  <label className="label">Confirm Password</label>
+                  <label className="label" htmlFor="new-confirm">Confirm password</label>
                   <input
+                    id="new-confirm"
+                    autoComplete="new-password"
                     className="input"
                     type="password"
                     required
@@ -305,74 +290,65 @@ export default function AuthPage() {
           </div>
         ) : (
           <div>
-            <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+            <form onSubmit={handleSubmit} className="sign-in">
               <div>
-                <label className="label">Email Address</label>
-                <input
-                  className="input"
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
-                />
+                <label className="label" htmlFor="email">Email address</label>
+                <div className="field-icon">
+                  <Mail size={17} aria-hidden="true" />
+                  <input
+                    id="email"
+                    autoComplete="email"
+                    className="input"
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@example.com"
+                  />
+                </div>
               </div>
 
               <div>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <label className="label">Password</label>
+                <div className="password-label">
+                  <label className="label" htmlFor="password">Password</label>
                   <button
                     type="button"
-                    style={{
-                      background: "none",
-                      border: "none",
-                      color: "#60a5fa",
-                      fontSize: "12px",
-                      cursor: "pointer",
-                      padding: 0
-                    }}
+                    className="text-action"
                     onClick={() => {
                       setShowResetPassword(true);
                       setGoogleCredential(null);
                       setError("");
                     }}
                   >
-                    Forgot Password?
+                    Forgot password?
                   </button>
                 </div>
-                <input
-                  className="input"
-                  type="password"
-                  required
-                  minLength={6}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Minimum 6 characters"
-                />
+                <div className="field-icon">
+                  <LockKeyhole size={17} aria-hidden="true" />
+                  <input
+                    id="password"
+                    autoComplete="current-password"
+                    className="input"
+                    type="password"
+                    required
+                    minLength={6}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter your password"
+                  />
+                </div>
               </div>
 
               <button type="submit" className="btn btn-primary" disabled={submitting}>
-                {submitting ? "Please wait..." : "Sign In"}
+                {submitting ? "Please wait..." : <>Sign in <ArrowRight size={17} /></>}
               </button>
             </form>
 
-            <div style={{ marginTop: "16px", paddingTop: "16px", borderTop: "1px solid var(--border)" }}>
-              <div style={{ fontSize: "12px", color: "var(--text-secondary)", textAlign: "center", marginBottom: "10px" }}>
-                Or continue with Google OAuth 2.0
-              </div>
-              <div style={{ display: "flex", justifyContent: "center" }}>
-                <GoogleSignInButton onSuccess={handleGoogleSuccess} text="signin_with" />
-              </div>
-            </div>
+            <div className="or-divider">or</div>
+            <GoogleSignInButton onSuccess={handleGoogleSuccess} text="signin_with" />
           </div>
         )}
       </div>
-
-      <div style={{ marginTop: "24px", display: "flex", gap: "16px", fontSize: "12px", color: "var(--text-secondary)" }}>
-        <Link to="/privacy" style={{ color: "var(--text-secondary)", textDecoration: "none" }}>Privacy Policy</Link>
-        <span>•</span>
-        <Link to="/terms" style={{ color: "var(--text-secondary)", textDecoration: "none" }}>Terms of Service</Link>
-      </div>
-    </div>
+    </Landing>
   );
 }

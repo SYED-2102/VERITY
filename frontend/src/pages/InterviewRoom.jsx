@@ -4,6 +4,7 @@ import { AlertTriangle, Camera, CheckCircle2, Maximize2, Mic, Play, ShieldAlert,
 import VoiceControls, { enforceTtsVolumeFloor, isSpeechPipelineSupported } from "../components/VoiceControls.jsx";
 import { useIntegrityProctor } from "../hooks/useIntegrityProctor.js";
 import { api } from "../services/api.js";
+import Brand, { PRODUCT_NAME } from "../components/Brand.jsx";
 
 const MAX_FULLSCREEN_CHANCES = 2;
 
@@ -202,7 +203,7 @@ export default function InterviewRoom() {
     if ("speechSynthesis" in window) {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(
-        "Welcome to Verity. Audio check 1, 2, 3. Please ensure your output volume is above 50 percent."
+        `Welcome to ${PRODUCT_NAME}. Audio check 1, 2, 3. Please ensure your output volume is above 50 percent.`
       );
       utterance.volume = enforceTtsVolumeFloor(1.0);
       utterance.rate = 1.0;
@@ -627,7 +628,7 @@ export default function InterviewRoom() {
               alignItems: "center"
             }}
           >
-            <span style={{ fontSize: "20px", fontWeight: 800, color: "#60a5fa" }}>Verity</span>
+            <Brand />
             <span style={{ fontSize: "14px", color: "var(--text-secondary)" }}>
               {interview.role}
             </span>
@@ -759,7 +760,7 @@ export default function InterviewRoom() {
             alignItems: "center"
           }}
         >
-          <span style={{ fontSize: "20px", fontWeight: 800, color: "#60a5fa" }}>Verity</span>
+          <Brand />
           <span style={{ fontSize: "14px", color: "var(--text-secondary)" }}>
             {interview.role}
           </span>
@@ -890,7 +891,7 @@ export default function InterviewRoom() {
               fontSize: "12px",
               fontWeight: 700,
               letterSpacing: "0.08em",
-              color: "#60a5fa",
+              color: "var(--accent)",
               textTransform: "uppercase",
               marginBottom: "10px"
             }}
@@ -992,7 +993,7 @@ export default function InterviewRoom() {
       {fullscreenFrozen && (
         <div
           className="modal-backdrop"
-          style={{ zIndex: 100, backdropFilter: "blur(6px)", background: "rgba(2, 6, 23, 0.9)" }}
+          style={{ zIndex: 100, backdropFilter: "blur(6px)", background: "rgba(var(--bg-overlay-rgb), 0.9)" }}
         >
           <div className="modal-panel" style={{ maxWidth: "460px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "10px", color: "#fca5a5" }}>

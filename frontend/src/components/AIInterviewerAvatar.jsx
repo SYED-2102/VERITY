@@ -1,4 +1,5 @@
 import React from "react";
+import { PRODUCT_NAME } from "./Brand.jsx";
 
 /**
  * Animated AI Interviewer Avatar & Waveform Component
@@ -10,15 +11,15 @@ export default function AIInterviewerAvatar({ state = "idle", statusText = "", m
   const isThinking = state === "thinking";
 
   const ringColor = isSpeaking
-    ? "#3b82f6"
+    ? "#ffad76"
     : isListening
-    ? "#10b981"
+    ? "#6ee7b7"
     : isThinking
     ? "#f59e0b"
-    : "#475569";
+    : "#b0b0b6";
 
   const bgGlow = isSpeaking
-    ? "rgba(59, 130, 246, 0.25)"
+    ? "rgba(255, 173, 118, 0.12)"
     : isListening
     ? "rgba(16, 185, 129, 0.2)"
     : isThinking
@@ -33,7 +34,7 @@ export default function AIInterviewerAvatar({ state = "idle", statusText = "", m
         gap: "18px",
         padding: "16px 20px",
         borderRadius: "14px",
-        background: "rgba(15, 23, 42, 0.75)",
+        background: "rgba(var(--bg-surface-rgb), 0.75)",
         border: `1px solid ${ringColor}55`,
         boxShadow: `0 0 24px ${bgGlow}`,
         transition: "all 0.3s ease"
@@ -74,8 +75,8 @@ export default function AIInterviewerAvatar({ state = "idle", statusText = "", m
         >
           <defs>
             <radialGradient id="aiOrbGrad" cx="50%" cy="40%" r="60%">
-              <stop offset="0%" stopColor="#1e293b" />
-              <stop offset="100%" stopColor="#090d16" />
+              <stop offset="0%" stopColor="#2c2c30" />
+              <stop offset="100%" stopColor="#0f1012" />
             </radialGradient>
           </defs>
           <circle cx="32" cy="32" r="28" fill="url(#aiOrbGrad)" stroke={ringColor} strokeWidth="2" />
@@ -86,7 +87,7 @@ export default function AIInterviewerAvatar({ state = "idle", statusText = "", m
             cy="27"
             rx="3.2"
             ry={isThinking ? "1.5" : "3.8"}
-            fill={isListening ? "#34d399" : "#60a5fa"}
+            fill={isListening ? "#34d399" : "var(--accent)"}
             className="ai-eye"
           />
           <ellipse
@@ -94,7 +95,7 @@ export default function AIInterviewerAvatar({ state = "idle", statusText = "", m
             cy="27"
             rx="3.2"
             ry={isThinking ? "1.5" : "3.8"}
-            fill={isListening ? "#34d399" : "#60a5fa"}
+            fill={isListening ? "#34d399" : "var(--accent)"}
             className="ai-eye"
           />
 
@@ -102,7 +103,7 @@ export default function AIInterviewerAvatar({ state = "idle", statusText = "", m
           {isSpeaking ? (
             <path
               d="M21 40 Q26.5 46 32 40 T43 40"
-              stroke="#60a5fa"
+              stroke="var(--accent)"
               strokeWidth="2.8"
               strokeLinecap="round"
               fill="none"
@@ -134,7 +135,7 @@ export default function AIInterviewerAvatar({ state = "idle", statusText = "", m
               color: ringColor
             }}
           >
-            Verity AI Interviewer
+            {PRODUCT_NAME} AI Interviewer
           </span>
           <span
             style={{

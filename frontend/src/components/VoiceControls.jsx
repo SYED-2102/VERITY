@@ -563,7 +563,7 @@ export default function VoiceControls({
               gap: "8px",
               padding: "6px 12px",
               borderRadius: "8px",
-              background: "rgba(15, 23, 42, 0.85)",
+              background: "rgba(var(--bg-surface-rgb), 0.85)",
               border: `1px solid ${recording ? timerColor : "var(--border)"}`
             }}
           >

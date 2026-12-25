@@ -11,6 +11,7 @@ export default function GoogleSignInButton({ onSuccess, text = "signin_with" }) 
 
     let timer = null;
     let isMounted = true;
+    let sizeObserver;
 
     const handleScriptLoad = () => {
       if (!isMounted) return;
@@ -27,14 +28,29 @@ export default function GoogleSignInButton({ onSuccess, text = "signin_with" }) 
               }
             }
           });
-          if (containerRef.current) {
-            containerRef.current.innerHTML = "";
-            window.google.accounts.id.renderButton(containerRef.current, {
-              theme: "outline",
-              size: "large",
-              width: 320,
-              text
-            });
+          const container = containerRef.current;
+          if (container) {
+            // The Google iframe keeps its original pixel width after a rotation.
+            // Redraw just the button when its available space changes.
+            let renderedWidth = 0;
+            const fitButton = () => {
+              const width = Math.min(360, container.clientWidth);
+              if (!isMounted || !width || width === renderedWidth) return;
+              renderedWidth = width;
+              container.replaceChildren();
+              window.google.accounts.id.renderButton(container, {
+                theme: "filled_black",
+                logo_alignment: "center",
+                size: "large",
+                width: String(width),
+                text
+              });
+            };
+            fitButton();
+            if (window.ResizeObserver) {
+              sizeObserver = new ResizeObserver(fitButton);
+              sizeObserver.observe(container);
+            }
           }
           setLoaded(true);
         } catch (err) {
@@ -73,6 +89,7 @@ export default function GoogleSignInButton({ onSuccess, text = "signin_with" }) 
 
     return () => {
       isMounted = false;
+      sizeObserver?.disconnect();
       if (timer) clearTimeout(timer);
       if (existingScript) {
         existingScript.removeEventListener("load", handleScriptLoad);
@@ -96,5 +113,5 @@ export default function GoogleSignInButton({ onSuccess, text = "signin_with" }) 
     );
   }
 
-  return <div ref={containerRef} style={{ display: "flex", justifyContent: "center", minHeight: "40px" }} />;
+  return <div ref={containerRef} className="google-button" />;
 }

@@ -153,9 +153,10 @@ export default function CandidateHome() {
           }}
         >
           <div>
-            <h1 style={{ margin: 0, fontSize: "24px" }}>Candidate Dashboard</h1>
+            <div className="kicker">Candidate workspace</div>
+            <h1 className="workspace-title">Your dashboard</h1>
             <p style={{ margin: "4px 0 0", color: "var(--text-secondary)", fontSize: "14px" }}>
-              Upload your resume to verify ATS eligibility and launch your adaptive AI interview.
+              Apply for a role, practice an interview or review your latest feedback.
             </p>
           </div>
           <button
@@ -168,7 +169,7 @@ export default function CandidateHome() {
         </div>
 
         {/* Open Jobs Board */}
-        <section className="card">
+        <section className="dashboard-section">
           <div
             style={{
               display: "flex",
@@ -179,22 +180,22 @@ export default function CandidateHome() {
               flexWrap: "wrap"
             }}
           >
-            <h2 style={{ margin: 0, fontSize: "18px" }}>Open Positions</h2>
+            <h2><span>01</span>Open positions</h2>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 loadAll(searchQuery);
               }}
-              style={{ display: "flex", gap: "8px" }}
+              className="position-search"
             >
               <input
                 className="input"
-                style={{ width: "240px" }}
+                aria-label="Search open positions"
                 placeholder="Search title, company, skill..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
-              <button type="submit" className="btn btn-secondary">
+              <button type="submit" className="btn btn-secondary" aria-label="Search">
                 <Search size={15} />
               </button>
             </form>
@@ -293,9 +294,9 @@ export default function CandidateHome() {
         </section>
 
         {/* Practice / Standalone Adaptive Interview */}
-        <section className="card">
-          <h2 style={{ margin: "0 0 14px", fontSize: "18px" }}>Practice Adaptive AI Interview</h2>
-          <form onSubmit={handleStartPractice} className="grid-2">
+        <section className="dashboard-section">
+          <h2><span>02</span>Practice interview</h2>
+          <form onSubmit={handleStartPractice} className="grid-2 card">
             <div>
               <label className="label">Target Role</label>
               <input
@@ -347,8 +348,8 @@ export default function CandidateHome() {
         </section>
 
         {/* Interview History */}
-        <section className="card">
-          <h2 style={{ margin: "0 0 14px", fontSize: "18px" }}>Interview History</h2>
+        <section className="dashboard-section">
+          <h2><span>03</span>Interview history</h2>
           {interviews.length === 0 ? (
             <div style={{ color: "var(--text-secondary)", fontSize: "14px" }}>
               No interview sessions yet.
@@ -435,7 +436,7 @@ export default function CandidateHome() {
                       padding: "28px"
                     }}
                   >
-                    <FileUp size={24} style={{ marginBottom: "8px", color: "#60a5fa" }} />
+                    <FileUp size={24} style={{ marginBottom: "8px", color: "var(--accent)" }} />
                     <div style={{ fontWeight: 600 }}>
                       {applying
                         ? "Validating file & running semantic ATS match..."

@@ -93,7 +93,7 @@ export default function InterviewReport() {
             <ArrowLeft size={14} /> Back to Dashboard
           </button>
 
-          <div className="card">
+          <div className="card score-summary">
             <div
               style={{
                 display: "flex",
@@ -104,9 +104,8 @@ export default function InterviewReport() {
               }}
             >
               <div>
-                <h1 style={{ margin: 0, fontSize: "24px" }}>
-                  Evidence Scorecard — {interview.role}
-                </h1>
+                <div className="kicker">Evidence scorecard</div>
+                <h1 className="workspace-title">{interview.role}</h1>
                 <div style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "4px" }}>
                   Mode: {interview.mode} · Experience: {interview.experience} · Questions Answered:{" "}
                   {answered.length}
@@ -155,7 +154,7 @@ export default function InterviewReport() {
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <ShieldCheck size={18} color="#60a5fa" />
+              <ShieldCheck size={18} color="var(--accent)" />
               <h2 style={{ margin: 0, fontSize: "17px" }}>Integrity & Proctoring Telemetry</h2>
             </div>
             <span className={`badge ${violations.length === 0 ? "badge-green" : "badge-amber"}`}>
@@ -293,7 +292,7 @@ export default function InterviewReport() {
                 {q.analysis?.feedback || "—"}
               </div>
               {(q.analysis?.semanticSimilarity !== null && q.analysis?.semanticSimilarity !== undefined) && (
-                <div style={{ fontSize: "12px", color: "#93c5fd", marginTop: "6px" }}>
+                <div style={{ fontSize: "12px", color: "var(--accent)", marginTop: "6px" }}>
                   NLP Semantic Similarity: {q.analysis.semanticSimilarity} · Updated Topic Elo:{" "}
                   {q.analysis.eloAfter}
                 </div>
